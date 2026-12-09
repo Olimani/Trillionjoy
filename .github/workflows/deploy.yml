@@ -24,6 +24,9 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Generate clean-URL pages (/collection, /contact, ...)
+        run: python3 make-pages.py
+
       - name: Upload site via FTP
         if: steps.check.outputs.ready == 'true'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
@@ -38,4 +41,5 @@ jobs:
             **/.git*/**
             .github/**
             DEPLOY.md
+            make-pages.py
             README.md

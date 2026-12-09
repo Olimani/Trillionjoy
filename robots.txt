@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://trillionjoy.ng/sitemap.xml

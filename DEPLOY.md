@@ -28,3 +28,8 @@ inside `index.html`, plus the matching text in the page.
 - Login error: wrong FTP host, username or password.
 - Files land in the wrong place: fix `FTP_DIR` (e.g. `public_html/` for the main domain).
 - Timeout: try `FTP_PROTOCOL` = `ftp`, or ask your host which protocol they support.
+
+## Clean page addresses (no #)
+`trillionjoy.ng/collection`, `/our-story`, `/corporate-gifting` and `/contact` are real folders generated from `index.html` by `make-pages.py`.
+After editing `index.html` by hand, run `python3 make-pages.py` (the deploy workflow does it for you), and upload the folders too if you upload manually.
+`.htaccess` lets `/collection` open without redirecting to `/collection/` (Apache/LiteSpeed hosts). Without it the pages still work, just with a trailing slash.

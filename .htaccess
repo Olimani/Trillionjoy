@@ -1,1 +1,4 @@
 AddDefaultCharset UTF-8
+Options -Indexes
+# Lets /collection open without redirecting to /collection/
+DirectorySlash Off
