@@ -2,9 +2,12 @@
  * Runs only on /checkout. Needs assets/cart.js (window.TJCart) to load first.
  *
  * What this does:  collects and validates customer + delivery details, shows an order summary built from the
- *                  site's own product data, and a final review. The completed order is then sent to the team
- *                  through the existing WhatsApp / email channels.
- * What it does NOT do: take payment, store orders on a server, calculate delivery, or mark anything as paid.
+ *                  site's own product data, and a final review. The order is then either
+ *                  - placed online (POST /api/orders.php, Phase 3), when TJ_CONFIG.ordersApi is true or a staff
+ *                    member has turned on staff test mode (/checkout#staff-test), or
+ *                  - sent to the team through WhatsApp / email (always available as a fallback).
+ * What it does NOT do: take payment, calculate delivery, or mark anything as paid. The server prices every
+ *                  order from its own product list; the browser's prices are only compared, never trusted.
  *
  * Future payment: TJCheckout.buildOrder() returns the order in the shape a server endpoint should accept.
  * It sends product ids and quantities only; the server must price every item from its own product list
@@ -21,6 +24,17 @@
   var DELIVERY_MESSAGE_1 = "Our team will contact you with the delivery details once your order is ready.";
   var DELIVERY_MESSAGE_2 = "Thank you for choosing Trillion Joy!";
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- online ordering switch and staff test mode ---------- */
+  var STAFF_KEY = "tj_staff_test_token";
+  function staffToken() { try { return window.sessionStorage.getItem(STAFF_KEY) || ""; } catch (e) { return ""; } }
+  if (location.hash === "#staff-test" && !staffToken()) {
+    var t = window.prompt("Staff test mode: paste the staff test token from the private server config.");
+    if (t && t.trim().length >= 32) { try { window.sessionStorage.setItem(STAFF_KEY, t.trim()); } catch (e) {} }
+  }
+  if (location.hash === "#staff-test-off") { try { window.sessionStorage.removeItem(STAFF_KEY); } catch (e) {} }
+  var STAFF = !!staffToken();
+  var ONLINE = CONFIG.ordersApi === true || STAFF;
 
   var STATES = ["Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River", "Delta",
     "Ebonyi", "Edo", "Ekiti", "Enugu", "Federal Capital Territory (Abuja)", "Gombe", "Imo", "Jigawa", "Kaduna", "Kano",
@@ -51,19 +65,31 @@
     return null;
   }
 
+  // Names: letters in any language (with their accent marks), single spaces, hyphens or apostrophes between
+  // them. One-word names are fine. The same rule runs on the server (server/src/Validator.php).
+  var NAME_RE, LETTER_RE;
+  try { NAME_RE = new RegExp("^\\p{L}\\p{M}*(?:[ '\\-]?\\p{L}\\p{M}*)*$", "u"); LETTER_RE = new RegExp("\\p{L}", "gu"); }
+  catch (e) { NAME_RE = /^[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][\u0300-\u036F]*(?:[ '\-]?[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][\u0300-\u036F]*)*$/; LETTER_RE = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/g; }
+  var EMAIL_RE = /^[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+  function normaliseName(v) {
+    v = String(v == null ? "" : v);
+    if (v.normalize) v = v.normalize("NFC");
+    return clean(v.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "")).replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u2010\u2011]/g, "-");
+  }
+
   var RULES = {
     name: function (v) {
-      v = clean(v);
+      v = normaliseName(v);
       if (!v) return "Please enter your full name.";
       if (v.length > 80) return "Please keep your name under 80 characters.";
-      if (!/^[A-Za-zÀ-ɏ' .\-]+$/.test(v)) return "Your name can only contain letters, spaces, hyphens and apostrophes.";
-      if (v.split(" ").filter(function (w) { return /[A-Za-zÀ-ɏ]{2,}/.test(w); }).length < 2) return "Please enter your first and last name.";
+      if (!NAME_RE.test(v)) return "Please use letters, with a single space, hyphen or apostrophe between parts of your name.";
+      if ((v.match(LETTER_RE) || []).length < 2) return "Please enter your full name.";
       return "";
     },
     email: function (v) {
       v = clean(v);
       if (!v) return "Please enter your email address.";
-      if (v.length > 254 || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[A-Za-z]{2,}$/.test(v)) return "Please enter a valid email address, e.g. name@example.com.";
+      if (v.length > 254 || !EMAIL_RE.test(v)) return "Please enter a valid email address, e.g. name@example.com.";
       return "";
     },
     phone: function (v) {
@@ -101,16 +127,21 @@
     return { v: 1, values: {}, step: "details", reference: null };
   }
   var state = loadState();
+  if (!state.startedAt) state.startedAt = Date.now();
   function saveState() { try { window.sessionStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
   function values() { var o = {}; FIELDS.forEach(function (f) { o[f.key] = state.values[f.key] || ""; }); return o; }
 
+  // Reference for WhatsApp / email orders. When online ordering is on, these fallback orders use TJW- so
+  // staff can tell them apart from online orders, whose TJ- reference is made by the server.
   function reference() {
+    var prefix = ONLINE ? "TJW-" : "TJ-";
+    if (state.reference && state.reference.indexOf(prefix) !== 0) state.reference = null;
     if (!state.reference) {
       var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
       var abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r = "";
       var rnd = window.crypto && window.crypto.getRandomValues ? window.crypto.getRandomValues(new Uint32Array(5)) : [0, 0, 0, 0, 0].map(function () { return Math.random() * 1e9; });
       for (var i = 0; i < 5; i++) r += abc[rnd[i] % abc.length];
-      state.reference = "TJ-" + String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()) + "-" + r;
+      state.reference = prefix + String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()) + "-" + r;
       saveState();
     }
     return state.reference;
@@ -138,7 +169,28 @@
       payment: { status: "unpaid", provider: null }
     };
   }
-  window.TJCheckout = { buildOrder: buildOrder, validate: function () { return validateAll(values()); }, normalisePhone: normalisePhone, states: STATES.slice() };
+  window.TJCheckout = { buildOrder: buildOrder, buildRequest: buildRequest, validate: function () { return validateAll(values()); }, normalisePhone: normalisePhone,
+    normaliseName: normaliseName, rules: RULES, states: STATES.slice(), online: ONLINE, staff: STAFF };
+
+  /* ---------- online order request (schema 2): ids and quantities only, plus what the browser showed ---------- */
+  function buildRequest() {
+    var v = values();
+    return {
+      schema: "trillionjoy.order/2",
+      customer: { full_name: normaliseName(v.name), email: clean(v.email).toLowerCase(), phone: clean(v.phone) },
+      delivery: { state: v.state, city_lga: clean(v.city), address: clean(v.address), instructions: String(v.notes || "").trim() },
+      items: Cart.lines().map(function (l) { return { product_id: l.id, quantity: l.qty }; }),
+      // Only compared with the server's own total, so a stale page cannot place an order at old prices.
+      expected_subtotal_kobo: Math.round(Cart.subtotal() * 100)
+    };
+  }
+  function uuid4() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    var b = window.crypto.getRandomValues(new Uint8Array(16)), h = [];
+    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    for (var i = 0; i < 16; i++) h.push((b[i] + 256).toString(16).slice(1));
+    return h.slice(0, 4).join("") + "-" + h.slice(4, 6).join("") + "-" + h.slice(6, 8).join("") + "-" + h.slice(8, 10).join("") + "-" + h.slice(10).join("");
+  }
 
   function orderText(nl) {
     var o = buildOrder(), d = o.delivery, c = o.customer;
@@ -200,7 +252,11 @@
       '<div class="tj-errsum" data-errsum hidden tabindex="-1" role="alert"></div>' +
       '<fieldset class="tj-fieldset"><legend>Customer information</legend><div class="tj-fields">' + group("customer") + '</div></fieldset>' +
       '<fieldset class="tj-fieldset"><legend>Delivery information</legend><div class="tj-fields">' + group("delivery") + '</div></fieldset>' +
-      '<p class="tj-privacy">Your details are used only to arrange this order. They stay in this browser tab until you close it.</p>' +
+      // Hidden from people; automated form-fillers tend to complete it, and the server then refuses the order.
+      (ONLINE ? '<div class="tj-hp" aria-hidden="true"><label>Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off" value="' + esc(state.hp || "") + '"/></label></div>' : "") +
+      '<p class="tj-privacy">' + (ONLINE
+        ? 'Your details are used only to process and deliver this order. See our <a href="' + CONFIG.privacyUrl + '">Privacy Notice</a>.'
+        : 'Your details are used only to arrange this order. They stay in this browser tab until you close it.') + '</p>' +
       '<div class="tj-co-actions"><a href="' + CONFIG.cartUrl + '" class="tj-text-btn">&larr; Return to cart</a>' +
       '<button type="submit" class="btn-red tj-co-next">Review your order</button></div>' +
     '</form>';
@@ -249,6 +305,7 @@
         '<dl class="tj-rv-list">' + row("Address", d.address) + row("City / LGA", d.city_lga) + row("State", d.state) + (d.instructions ? row("Instructions", d.instructions) : "") + '</dl></section>' +
       '<section class="tj-rv-block"><div class="tj-rv-block__head"><h3>Hampers</h3><a href="' + CONFIG.cartUrl + '" class="tj-co-sum__edit">Edit cart</a></div>' +
         itemsHTML(false) + totalsHTML() + '<p class="tj-co-sum__only tj-co-sum__only--dark">The total covers the selected hampers only. Delivery charges are not included.</p>' + deliveryMessageHTML() + '</section>' +
+      (ONLINE ? placeSectionHTML() :
       '<section class="tj-rv-send">' +
         '<label class="tj-check"><input type="checkbox" data-co-confirm/><span>I confirm that my details and hamper selection are correct.</span></label>' +
         '<h3 class="tj-rv-send__title">Send your order</h3>' +
@@ -260,7 +317,55 @@
         '<p class="tj-rv-send__need" data-send-need>Tick the box above to send your order.</p>' +
         '<div class="tj-rv-sent" data-sent hidden role="status" tabindex="-1"></div>' +
         '<button type="button" class="tj-text-btn tj-rv-back" data-edit-details="name">&larr; Back to your details</button>' +
-      '</section>' +
+      '</section>') +
+    '</div>';
+  }
+
+  function fallbackButtonsHTML() {
+    return (CONFIG.whatsapp ? '<button type="button" class="btn-red tj-btn-block" data-send="wa" disabled>' + ICON.wa + ' Send order on WhatsApp</button>' : "") +
+      (CONFIG.email ? '<button type="button" class="btn-green tj-btn-block" data-send="mail" disabled>' + ICON.mail + ' Send order by email</button>' : "");
+  }
+
+  /* Online ordering: "Place order", with WhatsApp / email kept as fallback options. */
+  function placeSectionHTML() {
+    return '<section class="tj-rv-send" data-place-section>' +
+      '<label class="tj-check"><input type="checkbox" data-co-confirm/><span>I confirm that my details and hamper selection are correct.</span></label>' +
+      '<h3 class="tj-rv-send__title">Place your order</h3>' +
+      '<p class="tj-rv-send__text">Your order goes straight to our team. <strong>No payment is taken on this website.</strong> Our team will contact you with payment details for your hampers. The delivery charge is confirmed and paid separately.</p>' +
+      '<div class="tj-place-error" data-place-error hidden role="alert" tabindex="-1"></div>' +
+      '<div class="tj-rv-send__row tj-rv-send__row--one"><button type="button" class="btn-red tj-btn-block" data-place-order disabled><span data-place-label>Place order</span></button></div>' +
+      '<p class="tj-rv-send__need" data-send-need>Tick the box above to place your order.</p>' +
+      '<p class="tj-privacy tj-privacy--place">By placing your order you agree that Trillion Joy may use your details to process and deliver it. See our <a href="' + CONFIG.privacyUrl + '">Privacy Notice</a>.</p>' +
+      '<div class="tj-fallback" data-fallback>' +
+        '<p class="tj-fallback__title">Prefer to order on WhatsApp or by email?</p>' +
+        '<div class="tj-rv-send__row">' + fallbackButtonsHTML() + '</div>' +
+      '</div>' +
+      '<div class="tj-rv-sent" data-sent hidden role="status" tabindex="-1"></div>' +
+      '<button type="button" class="tj-text-btn tj-rv-back" data-edit-details="name">&larr; Back to your details</button>' +
+    '</section>';
+  }
+
+  /* Order confirmation (never a payment receipt). */
+  function confirmationHTML(o) {
+    var test = o.is_test ? '<p class="tj-conf__test">STAFF TEST ORDER &ndash; not a real order</p>' : "";
+    var items = (o.items || []).map(function (i) {
+      return '<li><span>' + i.quantity + ' &times; ' + esc(i.name) + '</span><strong>' + naira(i.line_total_kobo / 100) + '</strong></li>';
+    }).join("");
+    return '<div class="tj-co-card tj-conf" data-confirmation>' + test +
+      '<p class="tj-eyebrow tj-eyebrow--dark">Trillion Joy</p>' +
+      '<h2 class="tj-co-card__title" id="tj-co-step-title" tabindex="-1">Order received</h2>' +
+      '<p class="tj-conf__ref">Reference <strong data-conf-ref>' + esc(o.reference) + '</strong></p>' +
+      '<p class="tj-conf__notice" data-not-receipt><strong>This confirms we have received your order. It is not a payment receipt. No payment has been taken.</strong></p>' +
+      '<dl class="tj-conf__status">' +
+        '<div><dt>Order</dt><dd>Received</dd></div>' +
+        '<div><dt>Hamper payment</dt><dd><strong>Not yet paid.</strong> Our team will contact you with payment details.</dd></div>' +
+        '<div><dt>Delivery charge</dt><dd><strong>To be confirmed.</strong> It is not included in this amount and is paid separately.</dd></div>' +
+      '</dl>' +
+      '<ul class="tj-conf__items">' + items + '</ul>' +
+      '<p class="tj-conf__sub"><span>Hamper subtotal <small>(amount due for hampers)</small></span><strong data-conf-subtotal>' + naira(o.items_subtotal_kobo / 100) + '</strong></p>' +
+      deliveryMessageHTML() +
+      (o.email ? '<p class="tj-conf__email">We are also sending an order confirmation to <strong>' + esc(o.email) + '</strong>. If it does not arrive, please check your spam folder.</p>' : "") +
+      '<a href="/" class="btn-red tj-empty__btn">Back to the website</a>' +
     '</div>';
   }
 
@@ -284,10 +389,25 @@
         '<aside class="tj-co-sum" aria-label="Order summary" data-co-sum></aside>' +
       '</div>' +
     '</div>';
+  if (STAFF) {
+    var banner = document.createElement("p");
+    banner.className = "tj-staff-banner"; banner.setAttribute("role", "note");
+    banner.innerHTML = "<strong>Staff test mode.</strong> Orders placed here are saved as tests. <a href=\"#staff-test-off\" data-staff-off>Leave test mode</a>";
+    root.insertBefore(banner, root.firstChild);
+    banner.addEventListener("click", function (e) { if (e.target.closest("[data-staff-off]")) { e.preventDefault(); try { window.sessionStorage.removeItem(STAFF_KEY); } catch (x) {} window.location.hash = ""; window.location.reload(); } });
+  }
   var mainEl = root.querySelector("[data-co-main]"), sumEl = root.querySelector("[data-co-sum]"), grid = root.querySelector("[data-co-grid]"), stepsEl = root.querySelector("[data-co-steps]");
   var errorsShown = false, touched = {}, sumOpen = false;
 
   function render(focus) {
+    if (state.placed && Cart.count() > 0) { state.placed = null; saveState(); } // a new order has been started
+    if (state.placed) {
+      grid.classList.add("is-empty"); grid.classList.remove("is-review");
+      stepsEl.innerHTML = stepsHTML("sent"); sumEl.hidden = true; sumEl.innerHTML = "";
+      mainEl.innerHTML = confirmationHTML(state.placed);
+      if (focus) { var hh = root.querySelector("#tj-co-step-title"); root.scrollIntoView({ block: "start" }); if (hh) hh.focus({ preventScroll: true }); }
+      return;
+    }
     var empty = Cart.count() === 0;
     grid.classList.toggle("is-empty", empty);
     if (empty) {
@@ -349,6 +469,7 @@
 
   /* ---------- events ---------- */
   mainEl.addEventListener("input", function (e) {
+    if (e.target.name === "website") { state.hp = e.target.value; saveState(); return; }
     var key = e.target.name; if (!key || !RULES[key]) return;
     state.values[key] = e.target.value; saveState();
     var c = mainEl.querySelector('[data-count-for="' + key + '"]'); if (c) c.textContent = e.target.value.length + "/500";
@@ -371,7 +492,8 @@
     errorsShown = true;
     if (Object.keys(errors).length) { showErrors(errors, true); return; }
     // Tidy what was typed before the review.
-    ["name", "email", "city", "address"].forEach(function (k) { state.values[k] = clean(state.values[k]); });
+    ["email", "city", "address"].forEach(function (k) { state.values[k] = clean(state.values[k]); });
+    state.values.name = normaliseName(state.values.name);
     goto("review", true);
   });
   mainEl.addEventListener("click", function (e) {
@@ -387,6 +509,9 @@
     }
     var send = e.target.closest("[data-send]");
     if (send && !send.disabled) sendOrder(send.getAttribute("data-send"));
+    var place = e.target.closest("[data-place-order]");
+    if (place && !place.disabled) placeOrder();
+    if (e.target.closest("[data-reload]")) { window.location.reload(); return; }
     if (e.target.closest("[data-clear-done]")) {
       Cart.clear();
       try { window.sessionStorage.removeItem(STORE_KEY); } catch (x) {}
@@ -403,6 +528,7 @@
     if (!e.target.matches("[data-co-confirm]")) return;
     var on = e.target.checked;
     $$("[data-send]").forEach(function (b) { b.disabled = !on; });
+    $$("[data-place-order]").forEach(function (b) { b.disabled = !on || placing; });
     var need = mainEl.querySelector("[data-send-need]"); if (need) need.hidden = on;
   });
   sumEl.addEventListener("click", function (e) {
@@ -430,6 +556,90 @@
     box.focus();
   }
 
+  /* ---------- online order ---------- */
+  var placing = false, ERR = {
+    network: "We couldn't reach our ordering system. Please check your connection and try again.",
+    unavailable: "Online ordering isn't available right now.",
+    rate: "We've received several orders from your connection in a short time. Please wait a few minutes and try again.",
+    server: "Something went wrong while placing your order.",
+    prices: "Our prices have changed since this page was loaded. Please reload the page to see the current prices before placing your order.",
+    items: "Something in your cart has changed. Please check your cart and try again."
+  };
+
+  function setPlacing(on) {
+    placing = on;
+    var btn = mainEl.querySelector("[data-place-order]"), label = mainEl.querySelector("[data-place-label]"), box = mainEl.querySelector("[data-co-confirm]");
+    if (btn) { btn.disabled = on || !(box && box.checked); btn.setAttribute("aria-busy", String(on)); }
+    if (label) label.textContent = on ? "Placing your order\u2026" : "Place order";
+  }
+
+  function showPlaceError(message, opts) {
+    opts = opts || {};
+    var box = mainEl.querySelector("[data-place-error]"); if (!box) return;
+    var confirmed = (mainEl.querySelector("[data-co-confirm]") || {}).checked;
+    box.hidden = false;
+    box.innerHTML = '<p class="tj-place-error__title">' + esc(message) + '</p>' +
+      (opts.maybeReceived ? '<p>If you have already received an order confirmation email for this order, it has been received and you do not need to send it again.</p>' : "") +
+      (opts.reload ? '<button type="button" class="btn-red tj-btn-block" data-reload>Reload the page</button>' :
+        (opts.retry ? '<button type="button" class="btn-red tj-btn-block" data-place-order' + (confirmed ? "" : " disabled") + '><span>Try again</span></button>' : "")) +
+      (opts.fallback ? '<p class="tj-place-error__alt">Or send your order to our team instead:</p><div class="tj-rv-send__row">' + fallbackButtonsHTML().replace(/ disabled>/g, confirmed ? ">" : " disabled>") + '</div>' : "");
+    var fb = mainEl.querySelector("[data-fallback]"); if (fb && opts.fallback) fb.hidden = true; // shown inside the message instead
+    box.focus();
+  }
+
+  function placeOrder() {
+    if (placing) return;
+    if (!Cart.count()) { render(true); return; }
+    if (Object.keys(validateAll(values())).length) { goto("details"); return; }
+    var req = buildRequest(), fp = JSON.stringify(req);
+    // Same order as the last attempt: reuse its key, so a retry can never create a second order.
+    if (!state.pending || state.pending.fp !== fp) { state.pending = { key: uuid4(), fp: fp }; }
+    req.idempotency_key = state.pending.key;
+    req.hp = state.hp || "";
+    req.elapsed_ms = Math.max(0, Date.now() - (state.startedAt || Date.now()));
+    saveState();
+    var errBox = mainEl.querySelector("[data-place-error]"); if (errBox) { errBox.hidden = true; errBox.innerHTML = ""; }
+    setPlacing(true);
+
+    var headers = { "Content-Type": "application/json", "Accept": "application/json" };
+    if (STAFF) headers["X-TJ-Staff-Token"] = staffToken();
+    var ctl = window.AbortController ? new AbortController() : null, timer = setTimeout(function () { if (ctl) ctl.abort(); }, 15000);
+    fetch(CONFIG.ordersEndpoint, { method: "POST", headers: headers, body: JSON.stringify(req), credentials: "same-origin", cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) { return { status: res.status, data: data }; }); })
+      .then(function (r) {
+        clearTimeout(timer); setPlacing(false);
+        var d = r.data || {};
+        if ((r.status === 201 || r.status === 200) && d.ok && d.order && d.order.reference) {
+          state.placed = d.order; state.placed.email = req.customer.email;
+          state.pending = null; state.reference = null; state.values = {}; state.step = "details"; state.hp = ""; state.startedAt = null;
+          saveState();
+          Cart.clear(); // fires onChange; the confirmation stays because the cart is now empty
+          render(true);
+          return;
+        }
+        if (r.status === 422 && d.errors) {
+          var fieldErrors = {}, items = false;
+          Object.keys(d.errors).forEach(function (k) {
+            if (k === "items") items = true;
+            else if (RULES[k]) fieldErrors[k] = RULES[k](values()[k]) || "Please check this field.";
+          });
+          if (Object.keys(fieldErrors).length) { state.step = "details"; saveState(); errorsShown = true; render(true); showErrors(fieldErrors, true); return; }
+          if (items) { showPlaceError(ERR.items, { fallback: false }); return; }
+        }
+        if (r.status === 409 && d.error === "prices_changed") { showPlaceError(ERR.prices, { reload: true }); return; }
+        if (r.status === 409 && d.error === "idempotency_conflict") { state.pending = null; saveState(); showPlaceError(ERR.server, { retry: true, fallback: true, maybeReceived: true }); return; }
+        if (r.status === 429) { showPlaceError(ERR.rate, { retry: true, fallback: true }); return; }
+        if (r.status === 503 && d.error === "orders_unavailable") { showPlaceError(ERR.unavailable + " Please send your order to our team instead.", { fallback: true }); return; }
+        if (r.status === 400 || r.status === 403 || r.status === 413 || r.status === 415) { showPlaceError(ERR.server, { fallback: true }); return; }
+        showPlaceError(ERR.server, { retry: true, fallback: true, maybeReceived: true });
+      })
+      .catch(function () {
+        clearTimeout(timer); setPlacing(false);
+        // The request may or may not have reached the server: "Try again" re-sends with the same key.
+        showPlaceError(ERR.network, { retry: true, fallback: true, maybeReceived: true });
+      });
+  }
+
   window.addEventListener("popstate", function () {
     if (state.step === "review" && !(history.state && history.state.tjCheckout === "review")) { state.step = "details"; saveState(); render(true); }
   });
@@ -437,6 +647,7 @@
   // Cart edited in the drawer or in another tab: keep the summary, review and empty-cart protection in step.
   Cart.onChange(function () {
     if (mainEl.querySelector(".tj-co-thanks")) return;
+    if (state.placed && !Cart.count()) return;
     // On the review step the whole review is redrawn, so the customer has to tick the confirmation again.
     if (state.step === "review") { render(false); return; }
     if (!Cart.count() || grid.classList.contains("is-empty")) { render(false); return; }

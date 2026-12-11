@@ -1,0 +1,3 @@
+# This folder holds application code only. It should live OUTSIDE public_html (~/trillionjoy_app).
+# If it ever has to sit inside public_html, nothing in it may be served to browsers.
+Require all denied

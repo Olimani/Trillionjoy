@@ -19,6 +19,10 @@
     currency: "NGN",
     whatsapp: SITE.whatsapp,
     email: SITE.email,
+    // Online ordering (Phase 3). OFF unless TJ_CONFIG.ordersApi is exactly true.
+    ordersApi: SITE.ordersApi === true,
+    ordersEndpoint: "/api/orders.php",
+    privacyUrl: "/privacy",
     cartUrl: "/cart",
     checkoutUrl: "/checkout",
     shopUrl: "/collection"

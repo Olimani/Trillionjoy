@@ -1,0 +1,23 @@
+{
+    "name": "trillionjoy/order-backend",
+    "description": "Trillion Joy order backend (runtime dependencies only).",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.5",
+        "ext-ctype": "*",
+        "ext-filter": "*",
+        "ext-hash": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "phpmailer/phpmailer": "7.5.0"
+    },
+    "config": {
+        "platform": { "php": "8.5.0" },
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "allow-plugins": false
+    }
+}

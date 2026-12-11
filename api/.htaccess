@@ -1,0 +1,13 @@
+# Only orders.php may be requested in this folder.
+Options -Indexes
+<FilesMatch ".*">
+  Require all denied
+</FilesMatch>
+<Files "orders.php">
+  Require all granted
+</Files>
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set Cache-Control "no-store, max-age=0"
+  Header always unset X-Powered-By
+</IfModule>

@@ -1,0 +1,91 @@
+{
+  "_about": "Shared test cases. Checked against the PHP Validator (tests/php) AND the browser rules in assets/checkout.js (tests/e2e), so both always agree.",
+  "name": {
+    "valid": [
+      "Chiamaka",
+      "Ngozi Okonjo-Iweala",
+      "O'Brien",
+      "D’Angelo",
+      "Adébáyọ̀ Ọláwálé",
+      "Mary-Jane Uche Eze",
+      "Jo",
+      "  Amaka   Obi  ",
+      "Ifeoma Nwachukwu-Okafor Adaeze",
+      "Zoë Ölçer",
+      "Ṣọlá",
+      "Chukwuemeka Ọ̀kọ̀"
+    ],
+    "invalid": [
+      "",
+      "   ",
+      "A",
+      "John3",
+      "Ada 😀",
+      "<script>",
+      "Ada--Obi",
+      "-Ada",
+      "Ada-",
+      "O''Brien",
+      "Ada - Obi",
+      "'Ada",
+      "A. Okafor",
+      "Ada_Obi",
+      "Ada@Obi",
+      "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+  },
+  "email": {
+    "valid": [
+      "name@example.com",
+      "first.last@example.com.ng",
+      "info+orders@trillionjoy.ng",
+      "A.B@Example.CO",
+      "o'brien@example.ie"
+    ],
+    "invalid": [
+      "",
+      "name",
+      "name@",
+      "@example.com",
+      "name@example",
+      "name@@example.com",
+      "na me@example.com",
+      "name@exa mple.com",
+      ".name@example.com",
+      "name.@example.com",
+      "na..me@example.com",
+      "name@-example.com",
+      "name@example.c",
+      "a,b@example.com",
+      "\"quoted\"@example.com",
+      "<a@example.com>",
+      "name@example.com\nBcc: x@y.com"
+    ]
+  },
+  "phone": {
+    "valid": [
+      ["0803 123 4567", "+2348031234567"],
+      ["08031234567", "+2348031234567"],
+      ["+234 803 123 4567", "+2348031234567"],
+      ["2348031234567", "+2348031234567"],
+      ["(0803) 123-4567", "+2348031234567"],
+      ["0701 679 9207", "+2347016799207"],
+      ["09011112222", "+2349011112222"],
+      ["+44 20 7946 0958", "+442079460958"],
+      ["0044 20 7946 0958", "+442079460958"],
+      ["+1 415 555 2671", "+14155552671"]
+    ],
+    "invalid": [
+      "",
+      "12345",
+      "0803123456",
+      "080312345678",
+      "06031234567",
+      "+2346031234567",
+      "+234 803 123",
+      "+0 123 456 789",
+      "phone",
+      "+1234567"
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+# Never commit secrets: the real config lives only on the server in ~/trillionjoy_private/
+config.php
+!server/config.example.php
+*.log
+.env*
+
+# Installed dependencies (built in GitHub Actions)
+server/vendor/
+tests/vendor/
+tests/e2e/node_modules/
+tests/.phpunit.cache/

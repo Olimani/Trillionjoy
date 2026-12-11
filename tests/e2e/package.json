@@ -1,0 +1,7 @@
+{
+  "name": "trillionjoy-e2e",
+  "private": true,
+  "description": "Browser tests for online ordering. Test-only: never deployed.",
+  "scripts": { "test": "node orders.e2e.js" },
+  "devDependencies": { "playwright": "1.63.0" }
+}
