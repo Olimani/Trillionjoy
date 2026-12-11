@@ -2,6 +2,7 @@
 """Generates /our-story, /collection, /corporate-gifting, /contact and /cart from index.html.
 Each folder gets a copy of the site with its own title and canonical address, so
 https://trillionjoy.ng/collection works with no # and no server setup.
+It also applies the WhatsApp number from window.TJ_CONFIG (top of index.html) to every WhatsApp link.
 Run after editing index.html:  python3 make-pages.py   (the deploy workflow also runs it)."""
 import os, re
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -13,6 +14,22 @@ PAGES = {
     "contact": "Contact & Ordering | Trillion Joy",
 }
 src = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()
+
+# The WhatsApp number lives in ONE place: window.TJ_CONFIG at the top of index.html.
+# Every WhatsApp link and the number shown on the contact section are brought in line with it here,
+# so changing that one line (and running this script, which the deploy does) updates the whole site.
+m = re.search(r'window\.TJ_CONFIG=\{"whatsapp":"(\d+)"', src)
+assert m, "window.TJ_CONFIG with a whatsapp number was not found at the top of index.html"
+WA = m.group(1)
+assert re.fullmatch(r"234[789]\d{9}", WA), "TJ_CONFIG whatsapp must be in international form without + or spaces, e.g. 2347016799207"
+WA_SHOWN = "+%s %s %s %s" % (WA[:3], WA[3:6], WA[6:9], WA[9:])
+synced = re.sub(r"https://wa\.me/\d+", "https://wa.me/" + WA, src)
+synced = re.sub(r'(>WhatsApp</span><span class="[^"]*">)\+[\d ]+(</span>)', lambda x: x.group(1) + WA_SHOWN + x.group(2), synced)
+if synced != src:
+    src = synced
+    open(os.path.join(ROOT, "index.html"), "w", encoding="utf-8").write(src)
+    print("Updated WhatsApp links in index.html to", WA_SHOWN)
+
 for slug, title in PAGES.items():
     h = re.sub(r"<title>.*?</title>", "<title>%s</title>" % title.replace("&", "&amp;"), src, count=1, flags=re.S)
     h = h.replace('<link rel="canonical" href="%s/"/>' % DOMAIN, '<link rel="canonical" href="%s/%s"/>' % (DOMAIN, slug))

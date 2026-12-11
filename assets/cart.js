@@ -11,12 +11,14 @@
 (function () {
   "use strict";
 
+  // WhatsApp number and email come from window.TJ_CONFIG at the top of index.html (the single source).
+  var SITE = window.TJ_CONFIG || {};
   var CONFIG = {
     storageKey: "tj_cart_v1",
     maxQty: 99, // per hamper line; larger orders go through corporate gifting
     currency: "NGN",
-    whatsapp: "2347016799207", // keep in step with WA in index.html
-    email: "info@trillionjoy.ng",
+    whatsapp: SITE.whatsapp,
+    email: SITE.email,
     cartUrl: "/cart",
     shopUrl: "/collection"
   };
@@ -443,8 +445,8 @@
       '</dl>' +
       '<div class="tj-sum-row tj-sum-row--lg"><span>Subtotal <small>(' + countLabel(n) + ')</small></span><strong>' + naira(Cart.subtotal()) + '</strong></div>' +
       '<div class="tj-summary__actions">' +
-        '<a href="' + esc(waLink()) + '" target="_blank" rel="noopener noreferrer" class="btn-red tj-btn-block">' + ICON.wa + ' Order via WhatsApp</a>' +
-        '<a href="' + esc(mailLink()) + '" class="btn-green tj-btn-block">' + ICON.mail + ' Order via email</a>' +
+        (CONFIG.whatsapp ? '<a href="' + esc(waLink()) + '" target="_blank" rel="noopener noreferrer" class="btn-red tj-btn-block">' + ICON.wa + ' Order via WhatsApp</a>' : '') +
+        (CONFIG.email ? '<a href="' + esc(mailLink()) + '" class="btn-green tj-btn-block">' + ICON.mail + ' Order via email</a>' : '') +
       '</div>' +
       '<p class="tj-note">Your cart is sent to our team, who confirm availability, delivery and payment with you directly. No payment is taken on this website.</p>';
   }
