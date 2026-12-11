@@ -2,9 +2,16 @@
 
 Every time you push (or edit a file on github.com and commit) to the `main` branch,
 GitHub Actions uploads the site to your hosting account over FTP. Only changed files are sent.
-Before anything is uploaded, the automated tests run (PHP 8.5 with MariaDB and MySQL). If any test fails,
-nothing is uploaded. Pushes to other branches run the tests only and never upload.
-Watch progress under the repo's **Actions** tab. A green tick means the site is live.
+It runs in three stages, shown under the repo's **Actions** tab:
+
+1. **Build**: generates the page copies (`/collection`, `/contact`, ...) and the server price list from `index.html`
+   with `make-pages.py`, and records a checksum of every file.
+2. **Tests**: tests that exact build on PHP 8.5 with MariaDB and with MySQL.
+3. **Upload**: uploads that exact same build (its checksums are checked again first). Nothing is regenerated in between.
+
+If any test fails, nothing is uploaded and the live site stays as it was. Pushes to other branches run the
+build and tests only and never upload. A green tick on the run means the site is live.
+**A change takes about 5 minutes to appear on the site** (sometimes up to 10 when GitHub is busy).
 
 ## One-time setup
 1. In your hosting control panel (cPanel), create an FTP account limited to the site folder
@@ -25,7 +32,10 @@ Watch progress under the repo's **Actions** tab. A green tick means the site is 
 
 ## Updating the site later
 Edit `index.html` or replace images in `images/` (on github.com: open file > pencil icon > Commit).
-The site updates within about a minute. To change prices or hamper contents, edit the `__HAMPERS` data
+That is all: the build regenerates every page copy from your edited `index.html`, so you do not need to run
+anything yourself. The site updates in about 5 minutes. The run's summary page lists the page copies it
+regenerated; the copies stored in GitHub may stay older than `index.html`, which is harmless because the
+upload always uses the freshly built ones. To change prices or hamper contents, edit the `__HAMPERS` data
 inside `index.html`, plus the matching text in the page.
 
 ## If it fails
@@ -35,17 +45,19 @@ inside `index.html`, plus the matching text in the page.
 
 ## Clean page addresses (no #)
 `trillionjoy.ng/collection`, `/our-story`, `/corporate-gifting` and `/contact` are real folders generated from `index.html` by `make-pages.py`.
-After editing `index.html` by hand, run `python3 make-pages.py` (the deploy workflow does it for you), and upload the folders too if you upload manually.
+The deploy workflow regenerates them from `index.html` every time, so after editing `index.html` on github.com you do not need to do anything else.
+If you edit on your own computer, you can run `python3 make-pages.py` to refresh the copies in GitHub too (optional). If you ever upload by hand instead, run it first and upload the folders as well.
 `.htaccess` lets `/collection` open without redirecting to `/collection/` (Apache/LiteSpeed hosts): `DirectorySlash Off` stops the redirect, and the
 rewrite rule below it serves the folder's `index.html` (without that rule those addresses answer 403 Forbidden). Folder listings stay disabled.
 
 ## Changing the WhatsApp number or business email
 Both live in ONE place: the first line inside `<head>` of `index.html`:
-`window.TJ_CONFIG={"whatsapp":"2347016799207","email":"info@trillionjoy.ng"}`
+`window.TJ_CONFIG={"whatsapp":"2347016799207","email":"info@trillionjoy.ng","ordersApi":false}`
+(`ordersApi` is the online-ordering switch; see "Online orders" below. Leave it as it is.)
 Write the WhatsApp number in international form with no `+` or spaces (e.g. `2347016799207`), then commit.
-The deploy runs `make-pages.py`, which updates every WhatsApp link, the number shown in the Contact section,
+The build runs `make-pages.py`, which updates every WhatsApp link, the number shown in the Contact section,
 the cart's "Order via WhatsApp" button and all the page copies. If the number is written in the wrong form,
-the deploy stops with a message instead of publishing broken links.
+the build stops with a message and nothing is uploaded, instead of publishing broken links.
 The email works the same way: every "Order via email" link, the address shown in the Contact section and footer,
 the cart's "Order via email" button and the business details for Google all follow `TJ_CONFIG.email`.
 An invalid address also stops the deploy with a message.

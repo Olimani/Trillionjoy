@@ -2,6 +2,12 @@ name: Test and deploy
 
 # Tests run on every push and pull request, on any branch.
 # The site is uploaded ONLY from the main branch, and only after every test has passed.
+#
+# 1. build:  generates the page copies and server price list from index.html ONCE (make-pages.py), records a
+#            SHA-256 checksum of every file, and saves the result. Committed copies that are out of date (e.g.
+#            after editing index.html on github.com) are simply regenerated here; this never fails the run.
+# 2. test:   tests exactly that saved build (checksums verified first), on PHP 8.5 with MariaDB and MySQL.
+# 3. deploy: uploads exactly that same saved build (checksums verified again). Nothing is regenerated.
 on:
   push:
   pull_request:
@@ -11,8 +17,51 @@ permissions:
   contents: read
 
 jobs:
+  build:
+    name: Build pages from index.html
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate clean-URL pages and the server price list (make-pages.py)
+        run: python3 make-pages.py
+
+      - name: Report which generated files were refreshed
+        run: |
+          changed="$(git status --porcelain)"
+          {
+            echo "### Build from index.html"
+            if [ -z "$changed" ]; then
+              echo "All generated files in the commit were already up to date."
+            else
+              echo "These files were regenerated from index.html for this build (the committed copies were older)."
+              echo "The regenerated versions are the ones tested and uploaded:"
+              echo '```'; echo "$changed"; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$changed" ]; then echo "::notice::Generated files refreshed from index.html: $(echo "$changed" | wc -l) file(s). See the run summary."; fi
+
+      - name: Record a checksum of every file in the build
+        run: |
+          find . -type f -not -path './.git/*' -not -path './.github/build-manifest.sha256' -print0 | sort -z \
+            | xargs -0 sha256sum > .github/build-manifest.sha256
+          echo "$(wc -l < .github/build-manifest.sha256) files in the build"
+
+      - name: Save the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-build
+          path: |
+            .
+            !.git/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
   test:
     name: Tests (PHP 8.5, ${{ matrix.db.label }})
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -44,7 +93,13 @@ jobs:
       TJ_TEST_DB_ADMIN_PASS: root-test-only
       TJ_TEST_SMTP_PORT: "2525"
     steps:
-      - uses: actions/checkout@v4
+      - name: Get the build
+        uses: actions/download-artifact@v4
+        with:
+          name: site-build
+
+      - name: Check the build is exactly what was generated
+        run: sha256sum --quiet --strict -c .github/build-manifest.sha256
 
       - name: Set up PHP 8.5
         uses: shivammathur/setup-php@v2
@@ -64,11 +119,6 @@ jobs:
 
       - name: Check PHP syntax
         run: find server api tests -name '*.php' -not -path '*/vendor/*' -print0 | xargs -0 -n1 php -l
-
-      - name: Generated pages and price list are up to date
-        run: |
-          python3 make-pages.py
-          git diff --exit-code || { echo "Run python3 make-pages.py and commit the result."; exit 1; }
 
       - name: Install the server's PHP libraries (as deployed)
         working-directory: server
@@ -116,12 +166,18 @@ jobs:
 
   deploy:
     name: Upload to Go54 hosting
-    needs: test
+    needs: [build, test]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     concurrency: deploy-production
     steps:
-      - uses: actions/checkout@v4
+      - name: Get the tested build
+        uses: actions/download-artifact@v4
+        with:
+          name: site-build
+
+      - name: Check the build is exactly the one that was tested
+        run: sha256sum --quiet --strict -c .github/build-manifest.sha256
 
       - name: Check deployment secrets
         id: check
@@ -137,9 +193,6 @@ jobs:
           fi
           # The order backend is uploaded only once FTP_APP_DIR has been set (see DEPLOY.md, Online orders).
           if [ -n "$FTP_SERVER" ] && [ -n "$FTP_APP_DIR" ]; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Generate clean-URL pages (/collection, /contact, ...)
-        run: python3 make-pages.py
 
       - name: Upload site via FTP
         if: steps.check.outputs.ready == 'true'
