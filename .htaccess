@@ -2,3 +2,12 @@ AddDefaultCharset UTF-8
 Options -Indexes
 # Lets /collection open without redirecting to /collection/
 DirectorySlash Off
+# With DirectorySlash Off, Apache does not look for index.html in a folder requested without a
+# trailing slash (e.g. /checkout) and answers 403. Serve that folder's index.html directly instead.
+# Folder listings stay off (Options -Indexes above).
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteCond %{REQUEST_FILENAME}/index.html -f
+RewriteRule ^(.*[^/])$ $1/index.html [L]
+</IfModule>
