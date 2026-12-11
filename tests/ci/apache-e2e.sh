@@ -5,6 +5,11 @@ set -euo pipefail
 PHPV="$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')"
 L=/var/www/tjlayout
 sudo apt-get update -qq
+if ! apt-cache show "libapache2-mod-php${PHPV}" >/dev/null 2>&1; then
+  # The PHP set-up action does not always use Ubuntu packages; add the standard PHP package archive for Apache's module.
+  sudo add-apt-repository -y ppa:ondrej/php >/dev/null
+  sudo apt-get update -qq
+fi
 sudo apt-get install -y -qq apache2 "libapache2-mod-php${PHPV}" "php${PHPV}-mysql" "php${PHPV}-mbstring" "php${PHPV}-intl" >/dev/null
 for m in /etc/apache2/mods-enabled/php*.load; do
   n="$(basename "$m" .load)"; [ "$n" = "php${PHPV}" ] || sudo a2dismod -q "$n"
