@@ -105,7 +105,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
-          extensions: ctype, filter, hash, mbstring, openssl, pdo, pdo_mysql, intl
+          extensions: ctype, curl, filter, hash, mbstring, openssl, pdo, pdo_mysql, intl
           ini-values: error_reporting=-1, display_errors=On, zend.assertions=1
           tools: composer:v2
           coverage: none
@@ -155,6 +155,9 @@ jobs:
         run: |
           python3 tests/support/smtp-sink.py 2525 "$MAIL_DIR" > "$RUNNER_TEMP/sink.log" 2>&1 &
           for i in $(seq 1 50); do grep -q ready "$RUNNER_TEMP/sink.log" && break; sleep 0.2; done
+          # Stand-in for Paystack (test key made up for the tests; the e2e config points the backend at it).
+          python3 tests/support/fake-paystack.py 8791 sk_test_e2e0123456789abcdefghijABCDEF http://127.0.0.1:8790/api/paystack-webhook.php > "$RUNNER_TEMP/paystack.log" 2>&1 &
+          for i in $(seq 1 50); do grep -q ready "$RUNNER_TEMP/paystack.log" && break; sleep 0.2; done
           node tests/e2e/orders.e2e.js
 
       - name: PHP logged no errors, warnings or deprecations

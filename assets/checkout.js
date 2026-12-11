@@ -350,28 +350,57 @@
     '</section>';
   }
 
-  /* Order confirmation (never a payment receipt). */
+  /* Order confirmation. It says "paid" only after our server confirmed the payment with Paystack. */
   function confirmationHTML(o) {
-    var test = o.is_test ? '<p class="tj-conf__test">STAFF TEST ORDER &ndash; not a real order</p>' : "";
+    var paid = o.hamper_payment_status === "paid";
+    var canPay = !paid && o.payment_available === true && !!o.key;
+    var test = o.is_test ? '<p class="tj-conf__test">STAFF TEST ORDER &ndash; not a real order' + (canPay || paid ? " (Paystack test mode: no real money)" : "") + '</p>' : "";
     var items = (o.items || []).map(function (i) {
       return '<li><span>' + i.quantity + ' &times; ' + esc(i.name) + '</span><strong>' + naira(i.line_total_kobo / 100) + '</strong></li>';
     }).join("");
+    var amount = naira(o.items_subtotal_kobo / 100);
+    var payStatus = paid ? '<strong data-paid>Paid.</strong> We have received your payment of ' + amount + ' for the hampers.'
+      : canPay ? '<strong>Not yet paid.</strong> You can pay now below, or our team will contact you with payment details.'
+      : '<strong>Not yet paid.</strong> Our team will contact you with payment details.';
     return '<div class="tj-co-card tj-conf" data-confirmation>' + test +
       '<p class="tj-eyebrow tj-eyebrow--dark">Trillion Joy</p>' +
-      '<h2 class="tj-co-card__title" id="tj-co-step-title" tabindex="-1">Order received</h2>' +
+      '<h2 class="tj-co-card__title" id="tj-co-step-title" tabindex="-1">' + (paid ? "Payment received" : "Order received") + '</h2>' +
       '<p class="tj-conf__ref">Reference <strong data-conf-ref>' + esc(o.reference) + '</strong></p>' +
-      '<p class="tj-conf__notice" data-not-receipt><strong>This confirms we have received your order. It is not a payment receipt. No payment has been taken.</strong></p>' +
+      (paid ? '<p class="tj-conf__notice tj-conf__notice--paid" data-paid-notice><strong>Thank you. Your hamper payment of ' + amount + ' has been confirmed. The delivery charge is not included and will be confirmed by our team.</strong></p>'
+        : '<p class="tj-conf__notice" data-not-receipt><strong>This confirms we have received your order. It is not a payment receipt. No payment has been taken.</strong></p>') +
+      (canPay ? payBoxHTML(o, amount) : "") +
       '<dl class="tj-conf__status">' +
         '<div><dt>Order</dt><dd>Received</dd></div>' +
-        '<div><dt>Hamper payment</dt><dd><strong>Not yet paid.</strong> Our team will contact you with payment details.</dd></div>' +
+        '<div><dt>Hamper payment</dt><dd>' + payStatus + '</dd></div>' +
         '<div><dt>Delivery charge</dt><dd><strong>To be confirmed.</strong> It is not included in this amount and is paid separately.</dd></div>' +
       '</dl>' +
       '<ul class="tj-conf__items">' + items + '</ul>' +
-      '<p class="tj-conf__sub"><span>Hamper subtotal <small>(amount due for hampers)</small></span><strong data-conf-subtotal>' + naira(o.items_subtotal_kobo / 100) + '</strong></p>' +
+      '<p class="tj-conf__sub"><span>' + (paid ? 'Paid for hampers' : 'Hamper subtotal <small>(amount due for hampers)</small>') + '</span><strong data-conf-subtotal>' + amount + '</strong></p>' +
       deliveryMessageHTML() +
-      (o.email ? '<p class="tj-conf__email">We are also sending an order confirmation to <strong>' + esc(o.email) + '</strong>. If it does not arrive, please check your spam folder.</p>' : "") +
+      (o.email ? '<p class="tj-conf__email">We are also sending ' + (paid ? "a payment receipt" : "an order confirmation") + ' to <strong>' + esc(o.email) + '</strong>. If it does not arrive, please check your spam folder.</p>' : "") +
       '<a href="/" class="btn-red tj-empty__btn">Back to the website</a>' +
     '</div>';
+  }
+
+  function payBoxHTML(o, amount) {
+    return '<div class="tj-pay" data-pay-box>' +
+      '<button type="button" class="btn-red tj-btn-block" data-pay><span data-pay-label>Pay ' + amount + ' now</span></button>' +
+      '<p class="tj-pay__note">Secure payment by Paystack (card, bank transfer or USSD). You will return here afterwards. This pays for the hampers only; the delivery charge is paid separately.</p>' +
+      '<div class="tj-place-error" data-pay-msg role="alert" tabindex="-1"' + (o.payMsg ? "" : " hidden") + '>' + (o.payMsg ? payMsgHTML(o.payMsg) : "") + '</div>' +
+    '</div>';
+  }
+
+  var PAY_MSG = {
+    unconfirmed: "We have not received confirmation of a payment yet. If you completed the payment, please wait a moment and check again; you will also get an email once it is confirmed.",
+    unavailable: "Online payment isn't available right now. Our team will contact you with payment details.",
+    provider: "We couldn't reach the payment service. Please try again in a moment.",
+    network: "We couldn't reach our payment system. Please check your connection and try again.",
+    attempts: "Too many payment attempts for this order. Please contact our team.",
+    server: "Something went wrong while starting the payment. Please try again, or wait for our team to contact you."
+  };
+  function payMsgHTML(code) {
+    return '<p class="tj-place-error__title">' + esc(PAY_MSG[code] || PAY_MSG.server) + '</p>' +
+      (code === "unconfirmed" ? '<button type="button" class="btn-gold tj-btn-gold" data-pay-check>Check again</button>' : "");
   }
 
   function emptyHTML() {
@@ -517,6 +546,9 @@
     var place = e.target.closest("[data-place-order]");
     if (place && !place.disabled) placeOrder();
     if (e.target.closest("[data-reload]")) { window.location.reload(); return; }
+    var pay = e.target.closest("[data-pay]");
+    if (pay && !pay.disabled) { startPayment(); return; }
+    if (e.target.closest("[data-pay-check]")) { checkPayment(); return; }
     if (e.target.closest("[data-clear-done]")) {
       Cart.clear();
       try { window.sessionStorage.removeItem(STORE_KEY); } catch (x) {}
@@ -616,6 +648,8 @@
         var d = r.data || {};
         if ((r.status === 201 || r.status === 200) && d.ok && d.order && d.order.reference) {
           state.placed = d.order; state.placed.email = req.customer.email;
+          // Kept so this tab (and only this tab) can start or check the payment of this order.
+          state.placed.key = req.idempotency_key; state.placed.payment_available = d.payment_available === true;
           state.pending = null; state.reference = null; state.values = {}; state.step = "details"; state.hp = ""; state.startedAt = null;
           saveState();
           Cart.clear(); // fires onChange; the confirmation stays because the cart is now empty
@@ -645,6 +679,71 @@
       });
   }
 
+
+  /* ---------- online payment (Paystack hosted page) ---------- */
+  // The browser never sends an amount: the server charges the saved order's hamper subtotal, and marks it
+  // paid only after confirming the payment with Paystack itself.
+  var paying = false;
+  function payRequest(action) {
+    var o = state.placed;
+    var ctl = window.AbortController ? new AbortController() : null, timer = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+    return fetch(CONFIG.paymentsEndpoint || "/api/payments.php", { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ action: action, reference: o.reference, idempotency_key: o.key }), credentials: "same-origin", cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function (res) { clearTimeout(timer); return res.json().catch(function () { return {}; }).then(function (data) { return { status: res.status, data: data || {} }; }); },
+        function (err) { clearTimeout(timer); throw err; });
+  }
+  function setPaying(on, label) {
+    paying = on;
+    var b = mainEl.querySelector("[data-pay]"), l = mainEl.querySelector("[data-pay-label]");
+    if (b) { b.disabled = on; b.setAttribute("aria-busy", String(on)); }
+    if (l) l.textContent = label || ("Pay " + naira(state.placed.items_subtotal_kobo / 100) + " now");
+  }
+  function showPayMsg(code) {
+    if (!state.placed) return;
+    state.placed.payMsg = code; saveState();
+    var box = mainEl.querySelector("[data-pay-msg]"); if (!box) return;
+    box.hidden = false; box.innerHTML = payMsgHTML(code); box.focus();
+  }
+  function markPaid() {
+    state.placed.hamper_payment_status = "paid"; state.placed.payMsg = null; saveState(); render(true);
+  }
+  function startPayment() {
+    if (paying || !state.placed) return;
+    setPaying(true, "Opening secure payment…");
+    payRequest("start").then(function (r) {
+      var d = r.data;
+      if (r.status === 200 && d.ok && d.paid) { markPaid(); return; }
+      var url = r.status === 200 && d.ok ? String(d.authorization_url || "") : "";
+      if (/^https:\/\//.test(url) || /^http:\/\/127\.0\.0\.1:\d+\//.test(url)) {
+        state.placed.payMsg = null; saveState();
+        window.location.assign(url);
+        return;
+      }
+      setPaying(false);
+      if (r.status === 503) {
+        state.placed.payment_available = false; showPayMsg("unavailable");
+        var bx = mainEl.querySelector("[data-pay]"); if (bx) bx.hidden = true;
+        return;
+      }
+      showPayMsg(r.status === 502 ? "provider" : r.status === 429 ? "attempts" : "server");
+    }, function () { setPaying(false); showPayMsg("network"); });
+  }
+  function checkPayment() {
+    if (paying || !state.placed) return;
+    setPaying(true, "Checking your payment…");
+    var box = mainEl.querySelector("[data-pay-msg]"); if (box) { box.hidden = true; }
+    payRequest("status").then(function (r) {
+      setPaying(false);
+      if (r.status === 200 && r.data.ok && r.data.paid) { markPaid(); return; }
+      showPayMsg(r.status === 200 ? "unconfirmed" : "network");
+    }, function () { setPaying(false); showPayMsg("network"); });
+  }
+  // Back from the Paystack page (?trxref=…&reference=…): the address alone proves nothing, so ask our server.
+  var returnedFromPayment = /[?&](trxref|reference)=/.test(location.search);
+  if (returnedFromPayment) {
+    try { history.replaceState(history.state, "", location.pathname + location.hash); } catch (e) {}
+  }
+
   window.addEventListener("popstate", function () {
     if (state.step === "review" && !(history.state && history.state.tjCheckout === "review")) { state.step = "details"; saveState(); render(true); }
   });
@@ -661,4 +760,5 @@
   });
 
   render(false);
+  if (returnedFromPayment && state.placed && state.placed.key && state.placed.hamper_payment_status !== "paid") checkPayment();
 })();

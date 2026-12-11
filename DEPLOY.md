@@ -93,7 +93,7 @@ Go54 hosts trillionjoy.ng on **DirectAdmin** with CloudLinux (account `trillio5`
 ```
 /home/trillio5/
 ├── domains/trillionjoy.ng/                 where the deploy FTP account (deploy@trillionjoy.ng) starts
-│   ├── public_html/                        the website (uploaded by GitHub Actions), plus api/orders.php only
+│   ├── public_html/                        the website (uploaded by GitHub Actions), plus the thin api/*.php entry files
 │   ├── trillionjoy_app/                    the order code and PHPMailer (uploaded by GitHub Actions, NOT web-reachable), 700
 │   └── trillionjoy_private  ->  /home/trillio5/trillionjoy_private     (a symlink)
 └── trillionjoy_private/                    created on the server only. Never in GitHub, never touched by a deploy, 700
@@ -106,7 +106,8 @@ folder, outside what the deploy FTP account can reach, so the FTP password store
 The symlink lets PHP find it there. `api/orders.php` contains no logic and no secrets. If `trillionjoy_app` or the config is
 missing, it answers "orders unavailable" and the checkout falls back to WhatsApp/email.
 
-Below, `PHP85` means `/opt/alt/php85/usr/bin/php` (PHP 8.5 command line on this server).
+Below, every command uses `/usr/local/php85/bin/php`: the PHP 8.5 command line with the account's extensions (mbstring, intl,
+curl). Do **not** use `/opt/alt/php85/usr/bin/php`: it lacks mbstring and intl on this server.
 
 ## Step 1: PHP 8.5 (done)
 1. DirectAdmin > **Select PHP version** (CloudLinux PHP Selector): PHP 8.5 for the account, with `pdo_mysql`, `mbstring`,
@@ -143,8 +144,8 @@ from `main` uploads `server/` there with PHPMailer installed (never `config.php`
 ## Step 6: cron jobs
 DirectAdmin > **Cron Jobs** > add:
 ```
-*/5 * * * *  /opt/alt/php85/usr/bin/php /home/trillio5/domains/trillionjoy.ng/trillionjoy_app/bin/send-emails.php >/dev/null 2>&1
-17 3 * * *   /opt/alt/php85/usr/bin/php /home/trillio5/domains/trillionjoy.ng/trillionjoy_app/bin/cleanup.php >/dev/null 2>&1
+*/5 * * * *  /usr/local/php85/bin/php /home/trillio5/domains/trillionjoy.ng/trillionjoy_app/bin/send-emails.php >/dev/null 2>&1
+17 3 * * *   /usr/local/php85/bin/php /home/trillio5/domains/trillionjoy.ng/trillionjoy_app/bin/cleanup.php >/dev/null 2>&1
 ```
 The first sends order emails and retries failures. The second applies the retention policy (see "Privacy notice and retention").
 Add them in DirectAdmin, not with `crontab -e`: DirectAdmin rewrites the crontab from its own list.
@@ -152,7 +153,7 @@ Add them in DirectAdmin, not with `crontab -e`: DirectAdmin rewrites the crontab
 ## Step 7: verify the real Go54 set-up (required)
 The GitHub tests prove the code on PHP 8.5. This step proves **Go54's** PHP 8.5, database, mailbox and cron. In Terminal:
 ```
-/opt/alt/php85/usr/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/check-setup.php
+/usr/local/php85/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/check-setup.php
 ```
 It checks PHP version and extensions, PHPMailer version, that the config is outside `public_html` and not readable
 by others, the database connection, tables, privileges, a write test, the mailbox login (no email is sent) and that the
@@ -172,9 +173,40 @@ continue. The retention warnings are expected until the retention periods are de
    - the orders appear in phpMyAdmin (`orders`, `is_test` = 1), and the `orders_needing_attention` view is empty after 30 minutes.
    Then open `/checkout#staff-test-off` to leave test mode. If you are not going live straight away, set
    `"ordersApi"` back to `false` and `orders_mode` back to `'off'`.
-4. Remove the test orders: `/opt/alt/php85/usr/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/cleanup.php --delete-test-orders`
+4. Remove the test orders: `/usr/local/php85/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/cleanup.php --delete-test-orders`
 5. Go live (needs your explicit approval): set `orders_mode` to `'live'` in `config.php`, and change `"ordersApi":"staff"` to
    `"ordersApi":true` in `index.html` in GitHub (this deploys automatically).
+
+## Online payment with Paystack (hamper amount only)
+Customers can pay the **hamper subtotal** on Paystack's own payment page right after placing an order. The delivery charge
+is still quoted and paid separately. Card details never touch this website. The browser never sends an amount: the server
+charges the saved order's subtotal, and marks an order **paid only after asking Paystack itself** and checking the
+reference, amount and currency (the return to the site and the webhook alone never count). A Paystack **test** key only
+ever pays for staff test orders; a **live** key only for real orders while `orders_mode` is `'live'`.
+
+### Set up in test mode (no real money)
+1. Database: phpMyAdmin > `trillio5_Shop` > Import > `db/002_payments.sql` > Go (once, after this code is deployed).
+2. Store the Paystack **test** secret key on the server (hidden prompt; never paste it into GitHub, chat or email):
+   ```
+   /usr/local/php85/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/set-payments.php test
+   ```
+   The key is under Paystack Dashboard > Settings > API Keys & Webhooks, with the dashboard switched to **Test Mode**.
+3. Same page, **Test** webhook URL: `https://trillionjoy.ng/api/paystack-webhook.php`
+   (Test callback URL can stay empty: the site sends its own).
+4. Run `check-setup.php` (Step 7): it must show "Online payment: TEST mode" and schema version 2.
+5. Staff test (Step 8): after placing a test order, press **Pay ₦… now**, pay with a Paystack test card
+   (shown on Paystack's test payment page), and check that the page says "Payment received", that the customer receipt and
+   the team "Paid online" emails arrive with `[TEST]`, and that `hamper_payment_status` is `paid` in phpMyAdmin.
+   Also try Cancel on the payment page: the order must stay unpaid.
+6. Switch payments off at any time: `/usr/local/php85/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/set-payments.php off`
+
+### Daily check
+phpMyAdmin > `payments_needing_attention`: a payment whose confirmed amount did not match the order (never marked paid),
+or an order paid twice (refund the extra payment in the Paystack dashboard). `check-setup.php` also reports these.
+
+### Live payments (needs your explicit approval, after going live with orders)
+Not done by any script here on purpose. When approved: the **live** secret key and the live webhook URL (same address)
+are set in Paystack's Live Mode, and `payments.mode` becomes `'live'` in `config.php`.
 
 ## Turning it off (rollback)
 Fastest: set `orders_mode` to `'off'` in `config.php`. Effective immediately; the checkout falls back to WhatsApp/email.

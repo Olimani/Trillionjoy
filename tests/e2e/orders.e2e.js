@@ -10,6 +10,7 @@ const path = require("path");
 
 const BASE = process.env.BASE || "http://127.0.0.1:8790";
 const MAIL_DIR = process.env.MAIL_DIR || "/tmp/tj-e2e-mail";
+const FAKE_PAYSTACK = process.env.FAKE_PAYSTACK || "http://127.0.0.1:8791"; // tests/support/fake-paystack.py
 const DB = {
   host: process.env.TJ_TEST_DB_HOST || "127.0.0.1", port: process.env.TJ_TEST_DB_PORT || "3306", name: process.env.TJ_TEST_DB_NAME || "tj_test",
   user: process.env.TJ_TEST_DB_ADMIN_USER || "tjadmin", pass: process.env.TJ_TEST_DB_ADMIN_PASS || "local-test-only"
@@ -27,7 +28,7 @@ function sql(q) {
   return execFileSync("mysql", ["--default-character-set=utf8mb4", "-h", DB.host, "-P", DB.port, "-u", DB.user, "-p" + DB.pass, DB.name, "-N", "-B", "-e", q], { encoding: "utf8" }).trim();
 }
 function resetDb() {
-  sql("SET FOREIGN_KEY_CHECKS=0; TRUNCATE order_events; TRUNCATE email_outbox; TRUNCATE order_items; TRUNCATE orders; TRUNCATE rate_limits; SET FOREIGN_KEY_CHECKS=1;");
+  sql("SET FOREIGN_KEY_CHECKS=0; TRUNCATE payments; TRUNCATE order_events; TRUNCATE email_outbox; TRUNCATE order_items; TRUNCATE orders; TRUNCATE rate_limits; SET FOREIGN_KEY_CHECKS=1;");
 }
 function mailsFor(ref) {
   if (!fs.existsSync(MAIL_DIR)) return [];
@@ -135,6 +136,7 @@ async function toReview(page, v) {
       check("confirmation heading", (await page.textContent("[data-confirmation] h2")).trim() === "Order received");
       check("confirmation hamper payment not yet paid", text.includes("Hamper payment") && text.includes("Not yet paid."));
       check("confirmation delivery separate", text.includes("Delivery charge") && text.includes("paid separately"));
+      check("real order: no Pay button while Paystack is in test mode", await page.locator("[data-pay]").count() === 0);
       check("confirmation subtotal from server", (await page.textContent("[data-conf-subtotal]")).replace(/\s/g, "") === "₦500,000");
       check("confirmation delivery message", text.includes("Our team will contact you with the delivery details once your order is ready.") && text.includes("Thank you for choosing Trillion Joy!"));
       FORBIDDEN.forEach((f) => check("confirmation avoids '" + f + "'", !text.toLowerCase().includes(f)));
@@ -360,6 +362,87 @@ async function toReview(page, v) {
       await p2.waitForSelector("[data-co-form]");
       check("staff: mode does not leak to a new session", await p2.locator(".tj-staff-banner").count() === 0);
       await c2.close();
+    }
+
+    /* 11. Staff test order paid with the Paystack stand-in (test mode): cancel, then pay; the order is marked
+       paid only after the server confirms with "Paystack"; a forged return or a wrong amount never counts. */
+    {
+      resetDb();
+      const fake = async (p) => JSON.parse(await (await fetch(FAKE_PAYSTACK + p)).text());
+      const { ctx, page } = await newPage(browser, { online: "staff" });
+      page.on("dialog", (d) => d.accept(STAFF_TOKEN));
+      await page.goto(BASE + "/checkout#staff-test");
+      await page.waitForSelector(".tj-staff-banner");
+      await fillDetails(page);
+      await page.check("[data-co-confirm]");
+      await sleep(1100);
+      const [resp] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/orders.php")), page.click("[data-place-order]")]);
+      check("pay: order 201 says payment available", resp.status() === 201 && (await resp.json()).payment_available === true);
+      await page.waitForSelector("[data-confirmation]");
+      const ref = (await page.textContent("[data-conf-ref]")).trim();
+      check("pay: Pay button with the server amount", (await page.textContent("[data-pay]")).trim() === "Pay ₦400,000 now");
+      check("pay: test mode is labelled", (await page.textContent("[data-confirmation]")).includes("Paystack test mode: no real money"));
+      check("pay: still says not a receipt", (await page.textContent("[data-confirmation]")).includes("It is not a payment receipt."));
+
+      // a) Open the payment page and cancel.
+      await Promise.all([page.waitForURL(FAKE_PAYSTACK + "/pay/**"), page.click("[data-pay]")]);
+      check("pay: fake Paystack page shows the saved amount", (await page.textContent("[data-fake-amount]")).trim() === "₦400,000");
+      await Promise.all([page.waitForURL(BASE + "/checkout/**"), page.click("[data-fake-cancel]")]);
+      await page.waitForSelector("[data-pay-msg]:not([hidden])");
+      check("pay: cancelled → not paid message", (await page.textContent("[data-pay-msg]")).includes("We have not received confirmation of a payment yet"));
+      check("pay: return address cleaned", !page.url().includes("reference="), page.url());
+      check("pay: cancelled → DB unpaid", sql(`SELECT hamper_payment_status FROM orders WHERE reference='${ref}'`) === "unpaid");
+
+      // b) A forged return address proves nothing.
+      await page.goto(BASE + "/checkout/?trxref=" + ref + "-FFFFFF&reference=" + ref + "-FFFFFF");
+      await page.waitForSelector("[data-pay-msg]:not([hidden])");
+      check("pay: forged return → not paid", (await page.textContent("[data-confirmation] h2")).trim() === "Order received" && sql(`SELECT hamper_payment_status FROM orders WHERE reference='${ref}'`) === "unpaid");
+
+      // c) Pay for real (on the stand-in): webhook + return both arrive; paid once.
+      await Promise.all([page.waitForURL(FAKE_PAYSTACK + "/pay/**"), page.click("[data-pay]")]);
+      const payRef = decodeURIComponent(page.url().split("/pay/")[1]);
+      await Promise.all([page.waitForURL(BASE + "/checkout/**"), page.click("[data-fake-pay]")]);
+      await page.waitForSelector("[data-paid-notice]");
+      const text = await page.textContent("[data-confirmation]");
+      check("pay: heading Payment received", (await page.textContent("[data-confirmation] h2")).trim() === "Payment received");
+      check("pay: paid wording", text.includes("Paid.") && text.includes("₦400,000") && text.includes("delivery charge is not included"));
+      check("pay: no Pay button once paid", await page.locator("[data-pay]").count() === 0);
+      const st = await fake("/_state");
+      check("pay: webhook accepted by the server", st[payRef] && st[payRef].webhook_status === 200, st[payRef] && st[payRef].webhook_status);
+      check("pay: server verified with Paystack", st[payRef] && st[payRef].verify_calls >= 1);
+      check("pay: DB paid", sql(`SELECT hamper_payment_status FROM orders WHERE reference='${ref}'`) === "paid");
+      check("pay: attempts recorded", sql(`SELECT GROUP_CONCAT(status ORDER BY id) FROM payments`) === "abandoned,success", sql("SELECT GROUP_CONCAT(status ORDER BY id) FROM payments"));
+      check("pay: received once", sql("SELECT COUNT(*) FROM order_events WHERE event_type='payment_received'") === "1");
+      let mails = [];
+      for (let i = 0; i < 40 && mails.length < 4; i++) { await sleep(250); mails = mailsFor(ref); }
+      check("pay: four emails (order x2, payment x2)", mails.length === 4, mails.length);
+      check("pay: customer receipt email", mails.some((m) => m.includes(`Subject: [TEST] Payment received: ${ref}`) && /X-Envelope-To: ngozi@example\.com/.test(m)));
+      check("pay: team paid email", mails.some((m) => m.includes(`Subject: =?utf-8?Q?[TEST]_Paid_online:_${ref}_(=E2=82=A6400,000)?=`)));
+      await page.reload();
+      await page.waitForSelector("[data-paid-notice]");
+      check("pay: refresh keeps paid", (await page.textContent("[data-confirmation] h2")).trim() === "Payment received");
+      await ctx.close();
+    }
+
+    /* 11b. Paying the wrong amount on the payment page never marks the order paid. */
+    {
+      resetDb();
+      const { ctx, page } = await newPage(browser, { online: "staff" });
+      page.on("dialog", (d) => d.accept(STAFF_TOKEN));
+      await page.goto(BASE + "/checkout#staff-test");
+      await page.waitForSelector(".tj-staff-banner");
+      await fillDetails(page);
+      await page.check("[data-co-confirm]");
+      await sleep(1100);
+      await page.click("[data-place-order]");
+      await page.waitForSelector("[data-pay]");
+      await Promise.all([page.waitForURL(FAKE_PAYSTACK + "/pay/**"), page.click("[data-pay]")]);
+      await Promise.all([page.waitForURL(BASE + "/checkout/**"), page.click("[data-fake-pay-wrong]")]);
+      await page.waitForSelector("[data-pay-msg]:not([hidden])");
+      check("wrong amount: not paid on screen", (await page.textContent("[data-confirmation] h2")).trim() === "Order received");
+      check("wrong amount: DB unpaid + flagged", sql("SELECT hamper_payment_status FROM orders") === "unpaid" && sql("SELECT status FROM payments") === "amount_mismatch");
+      check("wrong amount: needs attention", sql("SELECT COUNT(*) FROM payments_needing_attention") === "1");
+      await ctx.close();
     }
   } catch (e) {
     check("test run", false, String(e && e.stack || e));

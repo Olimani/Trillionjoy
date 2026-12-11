@@ -26,7 +26,7 @@ final class Request
 
     public const MAX_BODY = 16384;
 
-    public static function fromGlobals(): self
+    public static function fromGlobals(int $maxBody = self::MAX_BODY): self
     {
         $headers = [];
         foreach ($_SERVER as $k => $v) {
@@ -37,15 +37,15 @@ final class Request
                 $headers[strtolower(str_replace('_', '-', $k))] = $v;
             }
         }
-        $tooLarge = (int) ($headers['content-length'] ?? 0) > self::MAX_BODY;
+        $tooLarge = (int) ($headers['content-length'] ?? 0) > $maxBody;
         $body = '';
         if (!$tooLarge && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $in = fopen('php://input', 'rb');
             if ($in !== false) {
-                $body = (string) stream_get_contents($in, self::MAX_BODY + 1);
+                $body = (string) stream_get_contents($in, $maxBody + 1);
                 fclose($in);
             }
-            $tooLarge = strlen($body) > self::MAX_BODY;
+            $tooLarge = strlen($body) > $maxBody;
         }
         $https = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
             || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443'

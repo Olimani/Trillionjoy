@@ -18,6 +18,7 @@ final class Logger
 
     public static function scrub(string $s): string
     {
+        $s = preg_replace('/\b[sp]k_(test|live)_[A-Za-z0-9]+/', '[key]', $s) ?? '';
         $s = preg_replace('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', '[email]', $s) ?? '';
         $s = preg_replace('/\+?\d[\d\s\-]{8,}\d/', '[number]', $s) ?? '';
         $s = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $s) ?? '';

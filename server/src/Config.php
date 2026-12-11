@@ -13,6 +13,7 @@ final class Config
 {
     public const MODES = ['off', 'staff_test', 'live'];
     public const IP_HEADERS = ['X-Forwarded-For', 'CF-Connecting-IP', 'X-Real-IP', 'True-Client-IP'];
+    public const PAYMENT_MODES = ['off', 'test', 'live'];
 
     /** @param array<string,mixed> $data @param list<string> $errors */
     private function __construct(private array $data, private array $errors, private bool $loaded)
@@ -51,12 +52,13 @@ final class Config
             'allowed_origins' => [], 'require_https' => true,
             'trusted_proxies' => [], 'client_ip_header' => null,
             'ip_hash_key' => '', 'staff_test_token' => '',
-            'log_dir' => null, 'retention' => [], 'limits' => [],
+            'log_dir' => null, 'retention' => [], 'limits' => [], 'payments' => [],
             'min_php_version_id' => TJ_MIN_PHP_VERSION_ID,
         ];
         $d['db'] = (array) $d['db'] + ['host' => 'localhost', 'port' => 3306, 'name' => '', 'user' => '', 'pass' => ''];
         $d['smtp'] = (array) $d['smtp'] + ['host' => '', 'port' => 465, 'secure' => 'ssl', 'user' => '', 'pass' => '', 'timeout' => 10, 'auth' => true];
         $d['mail'] = (array) $d['mail'] + ['from' => '', 'from_name' => 'Trillion Joy', 'reply_to' => '', 'team_to' => [], 'message_id_domain' => 'trillionjoy.ng'];
+        $d['payments'] = (array) $d['payments'] + ['mode' => 'off', 'paystack_secret_key' => '', 'api_base' => 'https://api.paystack.co'];
         $d['retention'] = (array) $d['retention'] + [
             'order_record_months' => null, 'personal_data_months' => null,
             'ip_hash_days' => 30, 'rate_limit_hours' => 48, 'log_days' => 30,
@@ -145,6 +147,23 @@ final class Config
             && $d['retention']['personal_data_months'] > $d['retention']['order_record_months']) {
             $e[] = 'retention.personal_data_months cannot be longer than order_record_months';
         }
+        // Online payment (Paystack). 'test' keys only ever pay for staff test orders, 'live' keys only for real orders.
+        $pm = $d['payments']['mode'];
+        if (!in_array($pm, self::PAYMENT_MODES, true)) {
+            $e[] = 'payments.mode must be off, test or live';
+        } elseif ($pm !== 'off') {
+            $sk = $d['payments']['paystack_secret_key'];
+            $prefix = $pm === 'test' ? 'sk_test_' : 'sk_live_';
+            if (!is_string($sk) || !preg_match('/^' . $prefix . '[A-Za-z0-9]{20,}$/', $sk)) {
+                $e[] = "payments.paystack_secret_key must be a Paystack $pm secret key (starting $prefix)";
+            }
+        }
+        // The Paystack API address. Only the test suite points it at a local stand-in.
+        if (!is_string($d['payments']['api_base']) || !preg_match('~^(https://api\.paystack\.co|http://127\.0\.0\.1:\d{2,5})$~', $d['payments']['api_base'])) {
+            $e[] = 'payments.api_base is invalid';
+        } elseif ($pm === 'live' && $d['payments']['api_base'] !== 'https://api.paystack.co') {
+            $e[] = 'payments.api_base must be https://api.paystack.co in live mode';
+        }
         foreach ($d['limits'] as $k => $v) {
             if (!is_int($v) || $v < 0) { $e[] = "limits.$k must be a whole number"; }
         }
@@ -170,6 +189,12 @@ final class Config
             $v = $v[$k];
         }
         return $v;
+    }
+
+    /** The effective payment mode: 'off' whenever the configuration is missing or invalid. */
+    public function paymentsMode(): string
+    {
+        return $this->isValid() ? (string) $this->data['payments']['mode'] : 'off';
     }
 
     public function logDir(): ?string

@@ -17,5 +17,9 @@ $cfg = [
     'min_php_version_id' => (int) $e('TJ_TEST_MIN_PHP', '80500'),
     'limits' => ['min_fill_ms' => 1000],
 ];
+if ($e('TJ_E2E_PAYSTACK_PORT', '') !== '') {
+    // A local stand-in for Paystack (tests/support/fake-paystack.py) with a made-up test key.
+    $cfg['payments'] = ['mode' => 'test', 'paystack_secret_key' => 'sk_test_e2e0123456789abcdefghijABCDEF', 'api_base' => 'http://127.0.0.1:' . $e('TJ_E2E_PAYSTACK_PORT', '')];
+}
 $cfg['log_dir'] = '__LOGDIR__';
 echo str_replace("'__LOGDIR__'", "__DIR__ . '/logs'", '<?php return ' . var_export($cfg, true) . ";\n");

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace TJ\Tests;
 
 /**
- * Creates a fresh test database from db/001_init.sql (as an admin user) and a separate application user
+ * Creates a fresh test database from db/001_init.sql and db/002_payments.sql (as an admin user) and a separate application user
  * that has ONLY SELECT, INSERT, UPDATE, DELETE, exactly as on the live server. All settings come from
  * environment variables; the defaults are for a throwaway local or CI database only.
  */
@@ -46,10 +46,12 @@ final class TestDb
         $pdo->exec('DROP DATABASE IF EXISTS `' . $s['name'] . '`');
         $pdo->exec('CREATE DATABASE `' . $s['name'] . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
         $pdo->exec('USE `' . $s['name'] . '`');
-        $sql = (string) file_get_contents(__DIR__ . '/../../db/001_init.sql');
-        $sql = preg_replace('/^\s*--.*$/m', '', $sql) ?? '';
-        foreach (array_filter(array_map('trim', explode(";\n", $sql))) as $stmt) {
-            $pdo->exec($stmt);
+        foreach (['001_init.sql', '002_payments.sql'] as $file) {
+            $sql = (string) file_get_contents(__DIR__ . '/../../db/' . $file);
+            $sql = preg_replace('/^\s*--.*$/m', '', $sql) ?? '';
+            foreach (array_filter(array_map('trim', explode(";\n", $sql))) as $stmt) {
+                $pdo->exec($stmt);
+            }
         }
         foreach (["'{$s['app_user']}'@'%'", "'{$s['app_user']}'@'localhost'", "'{$s['app_user']}'@'127.0.0.1'"] as $u) {
             $pdo->exec("DROP USER IF EXISTS $u");
@@ -63,7 +65,7 @@ final class TestDb
     {
         $pdo = self::admin();
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-        foreach (['order_events', 'email_outbox', 'order_items', 'orders', 'rate_limits'] as $t) {
+        foreach (['payments', 'order_events', 'email_outbox', 'order_items', 'orders', 'rate_limits'] as $t) {
             $pdo->exec("TRUNCATE TABLE $t");
         }
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');

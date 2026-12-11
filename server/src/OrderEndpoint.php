@@ -209,7 +209,7 @@ final class OrderEndpoint
             'item_count' => (int) $order['item_count'], 'subtotal_kobo' => (int) $order['items_subtotal_kobo'],
             'possible_duplicate' => $order['possible_duplicate_of'] !== null, 'via_proxy' => $client['via_proxy'],
         ]);
-        return new Response(201, ['ok' => true, 'order' => $orders->publicView($order)]);
+        return new Response(201, ['ok' => true, 'order' => $orders->publicView($order), 'payment_available' => PaymentService::eligible($this->config, (bool) $order['is_test'])]);
     }
 
     /** @param array<string,mixed> $existing */
@@ -220,6 +220,6 @@ final class OrderEndpoint
             return Response::error(409, 'idempotency_conflict');
         }
         $this->log->info('order_replayed', ['reference' => $existing['reference']]);
-        return new Response(200, ['ok' => true, 'replayed' => true, 'order' => $orders->publicView($existing)]);
+        return new Response(200, ['ok' => true, 'replayed' => true, 'order' => $orders->publicView($existing), 'payment_available' => PaymentService::eligible($this->config, (bool) $existing['is_test'])]);
     }
 }

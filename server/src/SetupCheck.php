@@ -36,6 +36,8 @@ final class SetupCheck
         $missing === []
             ? $this->add('ok', 'Required PHP extensions', 'pdo, pdo_mysql, mbstring, openssl, ctype, filter, hash, json')
             : $this->add('fail', 'Required PHP extensions', 'missing ' . implode(', ', $missing) . ': enable in cPanel > Select PHP Version (or ask Go54 support)');
+        extension_loaded('curl') ? $this->add('ok', 'PHP extension curl', 'present (needed for online payment)')
+            : $this->add('warn', 'PHP extension curl', 'missing: online payment (Paystack) cannot work until it is enabled');
         extension_loaded('intl') ? $this->add('ok', 'PHP extension intl', 'present (names are Unicode-normalised)')
             : $this->add('warn', 'PHP extension intl', 'missing: names still work, but are not Unicode-normalised');
 
@@ -73,6 +75,15 @@ final class SetupCheck
         }
         $this->add('ok', 'Config', 'valid');
         $this->add('info', 'Orders mode', $config->mode());
+        $pm = $config->paymentsMode();
+        $this->add('info', 'Online payment', match ($pm) {
+            'off' => 'off',
+            'test' => 'TEST mode (Paystack test key): only staff test orders can be paid, no real money',
+            default => 'LIVE mode (Paystack live key)' . ($config->mode() === 'live' ? '' : ': no effect until orders_mode is live'),
+        });
+        if ($pm !== 'off' && !extension_loaded('curl')) {
+            $this->add('fail', 'Online payment', 'payments are switched on but the PHP curl extension is missing');
+        }
         $proxies = (array) $config->get('trusted_proxies');
         $this->add('info', 'Client IP source', $proxies === [] ? 'REMOTE_ADDR only (no trusted proxies; forwarded headers ignored)' : count($proxies) . ' trusted proxy range(s), header ' . $config->get('client_ip_header'));
 
@@ -110,13 +121,16 @@ final class SetupCheck
             $this->add('info', 'Database server', $ver);
             $m = $pdo->query('SELECT MAX(version) FROM schema_migrations')->fetchColumn();
             (int) $m >= 1 ? $this->add('ok', 'Database schema', "version $m") : $this->add('fail', 'Database schema', 'not imported: import db/001_init.sql in phpMyAdmin');
+            if ($pm !== 'off' && (int) $m < 2) {
+                $this->add('fail', 'Database schema for payments', 'payments are switched on: import db/002_payments.sql in phpMyAdmin');
+            }
             $skew = abs((int) $pdo->query('SELECT UNIX_TIMESTAMP()')->fetchColumn() - time());
             $this->add($skew < 120 ? 'ok' : 'warn', 'Database clock', $skew < 120 ? 'in step with PHP' : "differs from PHP by {$skew}s");
 
             $grants = implode(' | ', array_map(static fn ($r) => (string) reset($r), $pdo->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(\PDO::FETCH_NUM)));
             $excess = [];
             foreach (['ALL PRIVILEGES', 'DROP', 'ALTER', 'CREATE', 'GRANT OPTION', 'INDEX', 'REFERENCES', 'TRIGGER', 'EVENT', 'FILE', 'SUPER'] as $p) {
-                if (preg_match('/GRANT\s.*\b' . preg_quote($p, '/') . '\b.*\sON\s/i', $grants)) { $excess[] = $p; }
+                if (preg_match('/GRANT\s.*(?<!SHOW )\b' . preg_quote($p, '/') . '\b.*\sON\s/i', $grants)) { $excess[] = $p; }
             }
             $excess === []
                 ? $this->add('ok', 'Database user privileges', 'no excess privileges found')
@@ -130,6 +144,11 @@ final class SetupCheck
             $att = (int) $pdo->query('SELECT COUNT(*) FROM orders_needing_attention')->fetchColumn();
             $att === 0 ? $this->add('ok', 'Emails needing attention', 'none')
                 : $this->add('warn', 'Emails needing attention', "$att unsent email(s) older than 30 minutes: see the orders_needing_attention view");
+            if ((int) $m >= 2) {
+                $pa = (int) $pdo->query('SELECT COUNT(*) FROM payments_needing_attention')->fetchColumn();
+                $pa === 0 ? $this->add('ok', 'Payments needing attention', 'none')
+                    : $this->add('warn', 'Payments needing attention', "$pa: see the payments_needing_attention view (amount mismatch or paid twice)");
+            }
         } catch (\Throwable $e) {
             $this->add('fail', 'Database', get_class($e) . ': ' . Logger::scrub($e->getMessage()));
         }

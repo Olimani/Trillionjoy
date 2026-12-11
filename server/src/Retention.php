@@ -99,7 +99,7 @@ final class Retention
             $in = implode(',', array_fill(0, count($ids), '?'));
             $this->pdo->beginTransaction();
             try {
-                foreach (['order_events', 'email_outbox', 'order_items'] as $t) {
+                foreach (['order_events', 'email_outbox', 'order_items', 'payments'] as $t) {
                     $this->pdo->prepare("DELETE FROM $t WHERE order_id IN ($in)")->execute($ids);
                 }
                 $this->pdo->prepare("UPDATE orders SET possible_duplicate_of = NULL WHERE possible_duplicate_of IN ($in)")->execute($ids);

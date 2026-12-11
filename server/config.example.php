@@ -59,6 +59,14 @@ return [
     'ip_hash_key'      => 'CHANGE_ME_64_hex_characters',
     'staff_test_token' => 'CHANGE_ME_64_hex_characters',
 
+    // Online payment of the hamper amount with Paystack (see DEPLOY.md, "Online payment").
+    // 'off' = no online payment. 'test' = Paystack TEST keys, staff test orders only. 'live' = real payments, real orders only.
+    // Paste the secret key from Paystack > Settings > API Keys & Webhooks. Never put it in GitHub, chat or email.
+    'payments' => [
+        'mode'                => 'off',
+        'paystack_secret_key' => '',
+    ],
+
     // Logs (no customer personal data is written to them).
     'log_dir' => __DIR__ . '/logs',
 

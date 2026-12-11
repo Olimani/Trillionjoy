@@ -10,12 +10,12 @@ if ! apt-cache show "libapache2-mod-php${PHPV}" >/dev/null 2>&1; then
   sudo add-apt-repository -y ppa:ondrej/php >/dev/null
   sudo apt-get update -qq
 fi
-sudo apt-get install -y -qq apache2 "libapache2-mod-php${PHPV}" "php${PHPV}-mysql" "php${PHPV}-mbstring" "php${PHPV}-intl" >/dev/null
+sudo apt-get install -y -qq apache2 "libapache2-mod-php${PHPV}" "php${PHPV}-mysql" "php${PHPV}-mbstring" "php${PHPV}-intl" "php${PHPV}-curl" >/dev/null
 for m in /etc/apache2/mods-enabled/php*.load; do
   n="$(basename "$m" .load)"; [ "$n" = "php${PHPV}" ] || sudo a2dismod -q "$n"
 done
 sudo a2enmod -q "php${PHPV}" rewrite headers
-bash tests/support/build-layout.sh /tmp/tjlayout
+TJ_E2E_PAYSTACK_PORT="${TJ_E2E_PAYSTACK_PORT:-8791}" bash tests/support/build-layout.sh /tmp/tjlayout
 sudo rm -rf "$L" && sudo mv /tmp/tjlayout "$L" && sudo chown -R www-data:www-data "$L"
 sudo tee /etc/apache2/sites-available/tjlayout.conf >/dev/null <<CONF
 Listen 127.0.0.1:8790

@@ -170,4 +170,10 @@
 .tj-conf__sub small{font-weight:400;color:rgb(23 23 23/.55)}
 .tj-conf__email{margin-top:1rem;font-size:13px;color:rgb(23 23 23/.65);overflow-wrap:anywhere}
 .tj-conf .btn-red{margin-top:1.4rem}
+.tj-conf__notice--paid{border-left-color:var(--tj-forest)}
+.tj-pay{margin-top:1rem;padding:1rem 1.1rem;border-radius:14px;background:var(--tj-cream);border:1px solid rgb(23 61 48/.12)}
+.tj-pay .btn-red{margin-top:0}
+.tj-pay__note{margin-top:.6rem;font-size:12.5px;line-height:1.5;color:rgb(23 23 23/.7)}
+.tj-pay .tj-place-error{margin-top:.8rem}
+.tj-pay .btn-gold{margin-top:.6rem}
 @media(max-width:400px){.tj-conf__status div{grid-template-columns:1fr;gap:.1rem}}

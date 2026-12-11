@@ -10,7 +10,8 @@ defined('TJ_APP') || exit;
  * typed is ever placed in a subject line or header (except the validated email/name in Reply-To,
  * which PHPMailer encodes).
  *
- * Wording rule: the customer email is an ORDER CONFIRMATION, never a payment receipt.
+ * Wording rule: the order confirmation is never a payment receipt. Only customer_payment_receipt, queued
+ * after the server confirmed the payment with Paystack, says the hampers are paid.
  */
 final class EmailComposer
 {
@@ -44,9 +45,13 @@ final class EmailComposer
      */
     public function compose(string $kind, array $order, array $items, string $messageId, ?string $duplicateOfReference = null): EmailMessage
     {
-        return $kind === 'team_notification'
-            ? $this->team($order, $items, $messageId, $duplicateOfReference)
-            : $this->customer($order, $items, $messageId);
+        return match ($kind) {
+            'team_notification' => $this->team($order, $items, $messageId, $duplicateOfReference),
+            'customer_confirmation' => $this->customer($order, $items, $messageId),
+            'customer_payment_receipt' => $this->paymentReceipt($order, $items, $messageId),
+            'team_payment_notification' => $this->teamPaid($order, $items, $messageId),
+            default => throw new \InvalidArgumentException('unknown email kind'),
+        };
     }
 
     /** @param list<array<string,mixed>> $items @return array{text:string, html:string} */
@@ -82,6 +87,9 @@ final class EmailComposer
         $test = (bool) $o['is_test'];
         $block = $this->itemBlock($items, $sub);
         $instructions = $o['delivery_instructions'] !== null && $o['delivery_instructions'] !== '' ? (string) $o['delivery_instructions'] : null;
+        $payLine = PaymentService::eligible($this->config, $test)
+            ? 'Not yet paid. You can pay for your hampers securely online (by Paystack) from the order confirmation page, or our team will contact you with payment details.'
+            : 'Not yet paid. Our team will contact you with payment details for your hampers.';
 
         $text = ($test ? "[TEST ORDER - not a real order]\n\n" : '')
             . self::BRAND . "\n\n"
@@ -91,7 +99,7 @@ final class EmailComposer
             . self::NOT_A_RECEIPT . "\n\n"
             . "ORDER STATUS\n"
             . "Order: Received\n"
-            . "Hamper payment: Not yet paid. Our team will contact you with payment details for your hampers.\n"
+            . 'Hamper payment: ' . $payLine . "\n"
             . "Delivery charge: To be confirmed. It is not included in the amount below and is paid separately.\n\n"
             . "HAMPERS\n" . $block['text']
             . 'Hamper subtotal (amount due for hampers): ' . Money::naira($sub) . "\n\n"
@@ -109,7 +117,7 @@ final class EmailComposer
             . '<h2 style="font-size:16px;margin:20px 0 8px">Order status</h2>'
             . '<table role="presentation" style="width:100%;border-collapse:collapse;font-size:15px">'
             . '<tr><td style="padding:4px 0;width:40%">Order</td><td style="padding:4px 0"><strong>Received</strong></td></tr>'
-            . '<tr><td style="padding:4px 0">Hamper payment</td><td style="padding:4px 0"><strong>Not yet paid.</strong> Our team will contact you with payment details for your hampers.</td></tr>'
+            . '<tr><td style="padding:4px 0">Hamper payment</td><td style="padding:4px 0"><strong>Not yet paid.</strong> ' . self::e(substr($payLine, strlen('Not yet paid. '))) . '</td></tr>'
             . '<tr><td style="padding:4px 0">Delivery charge</td><td style="padding:4px 0"><strong>To be confirmed.</strong> It is not included in the amount below and is paid separately.</td></tr>'
             . '</table>'
             . '<h2 style="font-size:16px;margin:20px 0 8px">Hampers</h2>' . $block['html']
@@ -175,6 +183,90 @@ final class EmailComposer
             . $row('Address', self::e((string) $o['delivery_address'])) . $row('City / LGA', self::e((string) $o['delivery_city_lga'])) . $row('State', self::e((string) $o['delivery_state']))
             . ($instructions !== null ? $row('Instructions', nl2br(self::e($instructions))) : '')
             . '</table><p style="margin:20px 0 0">Next steps: confirm availability, quote the delivery charge, and send the customer payment details for the hampers. Reply to this email to answer the customer directly.</p>';
+
+        return new EmailMessage(
+            array_values((array) $this->config->get('mail.team_to')),
+            $subject,
+            $text,
+            self::wrapHtml($html),
+            (string) $o['customer_email'],
+            (string) $o['customer_name'],
+            $messageId,
+            ['X-TJ-Order-Ref' => $ref, 'Auto-Submitted' => 'auto-generated'],
+        );
+    }
+    /**
+     * Sent once the hamper payment is confirmed with the payment provider. This IS a payment receipt,
+     * for the hampers only; the delivery charge is still to be quoted and paid separately.
+     * @param array<string,mixed> $o @param list<array<string,mixed>> $items
+     */
+    private function paymentReceipt(array $o, array $items, string $messageId): EmailMessage
+    {
+        $ref = (string) $o['reference'];
+        $sub = (int) $o['items_subtotal_kobo'];
+        $test = (bool) $o['is_test'];
+        $block = $this->itemBlock($items, $sub);
+        $paid = Money::naira($sub);
+        $deliveryLine = 'Delivery charge: To be confirmed. It was not included in this payment; our team will contact you with the delivery charge.';
+
+        $text = ($test ? "[TEST PAYMENT - Paystack test mode, no real money was taken]\n\n" : '')
+            . self::BRAND . "\n\n"
+            . "Payment received: $ref\n\n"
+            . 'Dear ' . $o['customer_name'] . ",\n\n"
+            . "We have received your payment of $paid for the hampers in order $ref. Thank you.\n\n"
+            . "Hamper payment: Paid ($paid)\n"
+            . $deliveryLine . "\n\n"
+            . "HAMPERS\n" . $block['text']
+            . "Amount paid for hampers: $paid\n\n"
+            . self::DELIVERY_MESSAGE_1 . "\n" . self::DELIVERY_MESSAGE_2 . "\n\n"
+            . "Questions? Reply to this email and quote your order reference $ref.\n";
+
+        $html = ($test ? '<p style="background:#fff3cd;padding:8px;border-radius:4px;font-weight:bold">TEST PAYMENT &ndash; Paystack test mode, no real money was taken</p>' : '')
+            . '<h1 style="font-size:20px;margin:0 0 4px;color:#173D30">Payment received</h1>'
+            . '<p style="margin:0 0 16px;font-size:16px">Order <strong>' . self::e($ref) . '</strong></p>'
+            . '<p>Dear ' . self::e((string) $o['customer_name']) . ',</p>'
+            . '<p>We have received your payment of <strong>' . self::e($paid) . '</strong> for the hampers in this order. Thank you.</p>'
+            . '<table role="presentation" style="width:100%;border-collapse:collapse;font-size:15px">'
+            . '<tr><td style="padding:4px 0;width:40%">Hamper payment</td><td style="padding:4px 0"><strong>Paid</strong> (' . self::e($paid) . ')</td></tr>'
+            . '<tr><td style="padding:4px 0">Delivery charge</td><td style="padding:4px 0"><strong>To be confirmed.</strong> It was not included in this payment; our team will contact you with the delivery charge.</td></tr>'
+            . '</table>'
+            . '<h2 style="font-size:16px;margin:20px 0 8px">Hampers</h2>' . str_replace('Hamper subtotal (amount due for hampers)', 'Amount paid for hampers', $block['html'])
+            . '<p style="margin:20px 0 0">' . self::e(self::DELIVERY_MESSAGE_1) . '<br>' . self::e(self::DELIVERY_MESSAGE_2) . '</p>'
+            . '<p style="font-size:13px;color:#666;margin:20px 0 0">Questions? Reply to this email and quote your order reference ' . self::e($ref) . '.</p>';
+
+        return new EmailMessage(
+            [(string) $o['customer_email']],
+            ($test ? '[TEST] ' : '') . "Payment received: $ref",
+            $text,
+            self::wrapHtml($html),
+            (string) $this->config->get('mail.reply_to'),
+            'Trillion Joy',
+            $messageId,
+            ['X-TJ-Order-Ref' => $ref, 'Auto-Submitted' => 'auto-generated'],
+        );
+    }
+
+    /** @param array<string,mixed> $o @param list<array<string,mixed>> $items */
+    private function teamPaid(array $o, array $items, string $messageId): EmailMessage
+    {
+        $ref = (string) $o['reference'];
+        $sub = (int) $o['items_subtotal_kobo'];
+        $test = (bool) $o['is_test'];
+        $block = $this->itemBlock($items, $sub);
+        $paid = Money::naira($sub);
+        $subject = ($test ? '[TEST] ' : '') . "Paid online: $ref ($paid)";
+        $text = ($test ? "[TEST PAYMENT - Paystack test mode, no real money]\n\n" : '')
+            . "Order $ref: hamper payment of $paid received online (Paystack), confirmed with Paystack by the server.\n\n"
+            . "HAMPERS\n" . $block['text'] . "Paid: $paid (hampers only)\n\n"
+            . 'CUSTOMER: ' . $o['customer_name'] . ', ' . $o['customer_email'] . ', ' . $o['customer_phone'] . "\n\n"
+            . "Next steps: quote the delivery charge to the customer and arrange delivery.\n"
+            . "Check the payment in the Paystack dashboard before releasing goods if anything looks unusual.\n";
+        $html = ($test ? '<p style="background:#fff3cd;padding:8px;border-radius:4px;font-weight:bold">TEST PAYMENT &ndash; Paystack test mode, no real money</p>' : '')
+            . '<h1 style="font-size:20px;margin:0 0 8px;color:#173D30">Paid online: ' . self::e($ref) . '</h1>'
+            . '<p>Hamper payment of <strong>' . self::e($paid) . '</strong> received online (Paystack), confirmed with Paystack by the server.</p>'
+            . $block['html']
+            . '<p style="margin:16px 0 0">Customer: ' . self::e((string) $o['customer_name']) . ', ' . self::e((string) $o['customer_email']) . ', ' . self::e((string) $o['customer_phone']) . '</p>'
+            . '<p style="margin:16px 0 0">Next steps: quote the delivery charge to the customer and arrange delivery. Check the payment in the Paystack dashboard before releasing goods if anything looks unusual.</p>';
 
         return new EmailMessage(
             array_values((array) $this->config->get('mail.team_to')),

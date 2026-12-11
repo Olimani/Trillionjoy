@@ -25,6 +25,7 @@
     ordersApi: SITE.ordersApi === true,
     staffTestAllowed: SITE.ordersApi === "staff",
     ordersEndpoint: "/api/orders.php",
+    paymentsEndpoint: "/api/payments.php",
     privacyUrl: "/privacy",
     cartUrl: "/cart",
     checkoutUrl: "/checkout",

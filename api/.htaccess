@@ -1,11 +1,11 @@
-# Only orders.php may be requested in this folder.
+# Only these three endpoints may be requested in this folder.
 Options -Indexes
 <FilesMatch ".*">
   Require all denied
 </FilesMatch>
-<Files "orders.php">
+<FilesMatch "^(orders|payments|paystack-webhook)\.php$">
   Require all granted
-</Files>
+</FilesMatch>
 <IfModule mod_headers.c>
   Header set X-Content-Type-Options "nosniff"
   Header set Cache-Control "no-store, max-age=0"
