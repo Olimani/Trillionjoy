@@ -34,11 +34,13 @@ inside `index.html`, plus the matching text in the page.
 After editing `index.html` by hand, run `python3 make-pages.py` (the deploy workflow does it for you), and upload the folders too if you upload manually.
 `.htaccess` lets `/collection` open without redirecting to `/collection/` (Apache/LiteSpeed hosts). Without it the pages still work, just with a trailing slash.
 
-## Changing the WhatsApp number or order email
+## Changing the WhatsApp number or business email
 Both live in ONE place: the first line inside `<head>` of `index.html`:
 `window.TJ_CONFIG={"whatsapp":"2347016799207","email":"info@trillionjoy.ng"}`
 Write the WhatsApp number in international form with no `+` or spaces (e.g. `2347016799207`), then commit.
 The deploy runs `make-pages.py`, which updates every WhatsApp link, the number shown in the Contact section,
 the cart's "Order via WhatsApp" button and all the page copies. If the number is written in the wrong form,
 the deploy stops with a message instead of publishing broken links.
-(The email setting feeds the order scripts and the cart; the `mailto:` links written in the page still contain the address.)
+The email works the same way: every "Order via email" link, the address shown in the Contact section and footer,
+the cart's "Order via email" button and the business details for Google all follow `TJ_CONFIG.email`.
+An invalid address also stops the deploy with a message.

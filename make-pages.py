@@ -2,7 +2,7 @@
 """Generates /our-story, /collection, /corporate-gifting, /contact and /cart from index.html.
 Each folder gets a copy of the site with its own title and canonical address, so
 https://trillionjoy.ng/collection works with no # and no server setup.
-It also applies the WhatsApp number from window.TJ_CONFIG (top of index.html) to every WhatsApp link.
+It also applies the WhatsApp number and email from window.TJ_CONFIG (top of index.html) to every link.
 Run after editing index.html:  python3 make-pages.py   (the deploy workflow also runs it)."""
 import os, re
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -26,9 +26,25 @@ WA_SHOWN = "+%s %s %s %s" % (WA[:3], WA[3:6], WA[6:9], WA[9:])
 synced = re.sub(r"https://wa\.me/\d+", "https://wa.me/" + WA, src)
 synced = re.sub(r'(>WhatsApp</span><span class="[^"]*">)\+[\d ]+(</span>)', lambda x: x.group(1) + WA_SHOWN + x.group(2), synced)
 if synced != src:
-    src = synced
-    open(os.path.join(ROOT, "index.html"), "w", encoding="utf-8").write(src)
+    open(os.path.join(ROOT, "index.html"), "w", encoding="utf-8").write(synced)
     print("Updated WhatsApp links in index.html to", WA_SHOWN)
+    src = synced
+
+# The business email lives in the same place: window.TJ_CONFIG.email.
+# Any other address used in mailto: links or the Google business details is treated as the old address and
+# replaced everywhere it appears (links, the address shown on the page, and URL-encoded copies).
+m = re.search(r'window\.TJ_CONFIG=\{[^}]*"email":"([^"]+)"', src)
+assert m, "window.TJ_CONFIG with an email was not found at the top of index.html"
+EMAIL = m.group(1)
+assert re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", EMAIL), "TJ_CONFIG email is not a valid address: %s" % EMAIL
+old = set(re.findall(r'mailto:([^?"\'&\s]+)', src)) | set(re.findall(r'"email":"([^"]+)"', src))
+synced = src
+for addr in sorted(old - {EMAIL}, key=len, reverse=True):
+    synced = synced.replace(addr, EMAIL).replace(addr.replace("@", "%40"), EMAIL.replace("@", "%40"))
+if synced != src:
+    open(os.path.join(ROOT, "index.html"), "w", encoding="utf-8").write(synced)
+    print("Updated email links in index.html to", EMAIL)
+    src = synced
 
 for slug, title in PAGES.items():
     h = re.sub(r"<title>.*?</title>", "<title>%s</title>" % title.replace("&", "&amp;"), src, count=1, flags=re.S)
