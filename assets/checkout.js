@@ -26,8 +26,8 @@
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- online ordering switch and staff test mode ---------- */
-  // Staff test mode exists only while TJ_CONFIG.ordersApi is "staff" or true. With the switch off (false, the
-  // default) #staff-test does nothing at all, and any token left in this tab from earlier is forgotten.
+  // Staff test mode exists only while TJ_CONFIG.ordersApi is "staff". With false (the default) or true (live),
+  // #staff-test does nothing at all, and any token left in this tab from earlier is forgotten.
   var STAFF_KEY = "tj_staff_test_token";
   function staffToken() { try { return window.sessionStorage.getItem(STAFF_KEY) || ""; } catch (e) { return ""; } }
   function forgetStaffToken() { try { window.sessionStorage.removeItem(STAFF_KEY); } catch (e) {} }

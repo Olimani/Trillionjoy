@@ -323,6 +323,23 @@ async function toReview(page, v) {
       await ctx.close();
     }
 
+    /* 10b2. Switch true (live): #staff-test does nothing, and a stored token is forgotten. */
+    {
+      const { ctx, page } = await newPage(browser, { online: true });
+      let dialogs = 0;
+      page.on("dialog", (d) => { dialogs++; d.accept(STAFF_TOKEN); });
+      await page.goto(BASE + "/checkout#staff-test");
+      await page.waitForSelector("[data-co-form]");
+      await sleep(300);
+      check("live switch: no staff prompt", dialogs === 0);
+      check("live switch: no staff banner", await page.locator(".tj-staff-banner").count() === 0 && await page.evaluate(() => window.TJCheckout.staff === false));
+      await page.evaluate((t) => sessionStorage.setItem("tj_staff_test_token", t), STAFF_TOKEN);
+      await page.goto(BASE + "/checkout");
+      await page.waitForSelector("[data-co-form]");
+      check("live switch: a stored token is ignored and removed", await page.locator(".tj-staff-banner").count() === 0 && await page.evaluate(() => sessionStorage.getItem("tj_staff_test_token") === null));
+      await ctx.close();
+    }
+
     /* 10c. Staff test mode with ordersApi "staff": needs the token; saved as a test order. */
     {
       resetDb();
