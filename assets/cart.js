@@ -19,6 +19,13 @@
     currency: "NGN",
     whatsapp: SITE.whatsapp,
     email: SITE.email,
+    // Online ordering (Phase 3). TJ_CONFIG.ordersApi: false = off (default), "staff" = customers still use
+    // WhatsApp/email but staff can open /checkout#staff-test, true = live (no staff test mode). Anything else
+    // counts as false.
+    ordersApi: SITE.ordersApi === true,
+    staffTestAllowed: SITE.ordersApi === "staff",
+    ordersEndpoint: "/api/orders.php",
+    privacyUrl: "/privacy",
     cartUrl: "/cart",
     checkoutUrl: "/checkout",
     shopUrl: "/collection"

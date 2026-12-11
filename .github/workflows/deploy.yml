@@ -1,21 +1,189 @@
-name: Deploy to hosting
+name: Test and deploy
 
-# Runs on every push to main (and can be run manually from the Actions tab).
+# Tests run on every push and pull request, on any branch.
+# The site is uploaded ONLY from the main branch, and only after every test has passed.
+#
+# 1. build:  generates the page copies and server price list from index.html ONCE (make-pages.py), records a
+#            SHA-256 checksum of every file, and saves the result. Committed copies that are out of date (e.g.
+#            after editing index.html on github.com) are simply regenerated here; this never fails the run.
+# 2. test:   tests exactly that saved build (checksums verified first), on PHP 8.5 with MariaDB and MySQL.
+# 3. deploy: uploads exactly that same saved build (checksums verified again). Nothing is regenerated.
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  deploy:
-    runs-on: ubuntu-latest
+  build:
+    name: Build pages from index.html
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+
+      - name: Generate clean-URL pages and the server price list (make-pages.py)
+        run: python3 make-pages.py
+
+      - name: Report which generated files were refreshed
+        run: |
+          changed="$(git status --porcelain)"
+          {
+            echo "### Build from index.html"
+            if [ -z "$changed" ]; then
+              echo "All generated files in the commit were already up to date."
+            else
+              echo "These files were regenerated from index.html for this build (the committed copies were older)."
+              echo "The regenerated versions are the ones tested and uploaded:"
+              echo '```'; echo "$changed"; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$changed" ]; then echo "::notice::Generated files refreshed from index.html: $(echo "$changed" | wc -l) file(s). See the run summary."; fi
+
+      - name: Record a checksum of every file in the build
+        run: |
+          find . -type f -not -path './.git/*' -not -path './.github/build-manifest.sha256' -print0 | sort -z \
+            | xargs -0 sha256sum > .github/build-manifest.sha256
+          echo "$(wc -l < .github/build-manifest.sha256) files in the build"
+
+      - name: Save the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-build
+          path: |
+            .
+            !.git/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    name: Tests (PHP 8.5, ${{ matrix.db.label }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db:
+          - label: MariaDB 11.4
+            image: mariadb:11.4
+            health: healthcheck.sh --connect --innodb_initialized
+          - label: MySQL 8.4
+            image: mysql:8.4
+            health: mysqladmin ping -h 127.0.0.1 -uroot -proot-test-only
+    services:
+      db:
+        image: ${{ matrix.db.image }}
+        env:
+          # Throwaway database inside the CI runner. Not a real password.
+          MYSQL_ROOT_PASSWORD: root-test-only
+          MARIADB_ROOT_PASSWORD: root-test-only
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="${{ matrix.db.health }}"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      TJ_TEST_DB_HOST: 127.0.0.1
+      TJ_TEST_DB_PORT: "3306"
+      TJ_TEST_DB_NAME: tj_test
+      TJ_TEST_DB_ADMIN_USER: root
+      TJ_TEST_DB_ADMIN_PASS: root-test-only
+      TJ_TEST_SMTP_PORT: "2525"
+    steps:
+      - name: Get the build
+        uses: actions/download-artifact@v4
+        with:
+          name: site-build
+
+      - name: Check the build is exactly what was generated
+        run: sha256sum --quiet --strict -c .github/build-manifest.sha256
+
+      - name: Set up PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: ctype, filter, hash, mbstring, openssl, pdo, pdo_mysql, intl
+          ini-values: error_reporting=-1, display_errors=On, zend.assertions=1
+          tools: composer:v2
+          coverage: none
+
+      - name: Show versions
+        run: |
+          php -v
+          php -m | grep -Ei 'pdo_mysql|mbstring|intl|openssl'
+          mysql --version
+          mysql -h 127.0.0.1 -uroot -proot-test-only -N -e 'SELECT VERSION()'
+
+      - name: Check PHP syntax
+        run: find server api tests -name '*.php' -not -path '*/vendor/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Install the server's PHP libraries (as deployed)
+        working-directory: server
+        run: |
+          composer validate --no-check-publish
+          composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+          composer audit --locked
+
+      - name: Install the test tools (never deployed)
+        working-directory: tests
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Install the test mail server
+        run: python3 -m pip install --quiet "aiosmtpd==1.4.6"
+
+      - name: PHP tests (any deprecation, notice or warning fails)
+        working-directory: tests
+        run: vendor/bin/phpunit
+
+      - name: Serve the site through Apache with PHP 8.5
+        run: bash tests/ci/apache-e2e.sh
+
+      - name: Install the test browser
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Browser tests (online ordering)
+        env:
+          BASE: http://127.0.0.1:8790
+          MAIL_DIR: ${{ runner.temp }}/e2e-mail
+          SHOTS: ${{ runner.temp }}
+        run: |
+          python3 tests/support/smtp-sink.py 2525 "$MAIL_DIR" > "$RUNNER_TEMP/sink.log" 2>&1 &
+          for i in $(seq 1 50); do grep -q ready "$RUNNER_TEMP/sink.log" && break; sleep 0.2; done
+          node tests/e2e/orders.e2e.js
+
+      - name: PHP logged no errors, warnings or deprecations
+        if: always()
+        run: |
+          sudo touch /var/log/apache2/tjlayout-php.log
+          if sudo test -s /var/log/apache2/tjlayout-php.log; then sudo cat /var/log/apache2/tjlayout-php.log; exit 1; fi
+          echo "PHP error log is empty."
+
+  deploy:
+    name: Upload to Go54 hosting
+    needs: [build, test]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    concurrency: deploy-production
+    steps:
+      - name: Get the tested build
+        uses: actions/download-artifact@v4
+        with:
+          name: site-build
+
+      - name: Check the build is exactly the one that was tested
+        run: sha256sum --quiet --strict -c .github/build-manifest.sha256
 
       - name: Check deployment secrets
         id: check
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_APP_DIR: ${{ secrets.FTP_APP_DIR }}
         run: |
           if [ -z "$FTP_SERVER" ]; then
             echo "FTP secrets not set yet - skipping deploy. See DEPLOY.md."
@@ -23,9 +191,8 @@ jobs:
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Generate clean-URL pages (/collection, /contact, ...)
-        run: python3 make-pages.py
+          # The order backend is uploaded only once FTP_APP_DIR has been set (see DEPLOY.md, Online orders).
+          if [ -n "$FTP_SERVER" ] && [ -n "$FTP_APP_DIR" ]; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
 
       - name: Upload site via FTP
         if: steps.check.outputs.ready == 'true'
@@ -36,10 +203,43 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
           server-dir: ${{ secrets.FTP_DIR || 'public_html/' }}
+          # Server code, database files, tests and documents never go into public_html.
           exclude: |
             **/.git*
             **/.git*/**
             .github/**
+            server/**
+            db/**
+            tests/**
+            docs/**
             DEPLOY.md
             make-pages.py
             README.md
+
+      - name: Set up PHP 8.5 (to install the order backend's libraries)
+        if: steps.check.outputs.app == 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          tools: composer:v2
+          coverage: none
+
+      - name: Install the order backend's libraries
+        if: steps.check.outputs.app == 'true'
+        working-directory: server
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Upload the order backend (outside public_html)
+        if: steps.check.outputs.app == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_APP_USERNAME || secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_APP_PASSWORD || secrets.FTP_PASSWORD }}
+          protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./server/
+          server-dir: ${{ secrets.FTP_APP_DIR }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            config.php
