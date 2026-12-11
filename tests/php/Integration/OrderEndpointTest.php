@@ -58,6 +58,18 @@ final class OrderEndpointTest extends IntegrationTestCase
         self::assertSame(['created'], array_column($this->db()->query('SELECT event_type FROM order_events')->fetchAll(), 'event_type'));
     }
 
+    public function testNamesWithInitialsAndTitlesAreAccepted(): void
+    {
+        foreach (['Dr. Ada O. Okafor', 'J.R.R. Tolkien', 'Chinedu Okafor Jr.'] as $i => $name) {
+            $r = $this->post(self::payload(['customer' => ['full_name' => $name, 'email' => "n$i@example.com", 'phone' => '0803 123 456' . $i]]));
+            self::assertSame(201, $r->status, $name . ' ' . json_encode($r->data));
+            self::assertSame($name, $this->orderRow($r->data['order']['reference'])['customer_name']);
+        }
+        $r = $this->post(self::payload(['customer' => ['full_name' => 'Ada..Okafor']]));
+        self::assertSame(422, $r->status);
+        self::assertSame(['name' => 'invalid'], $r->data['errors']);
+    }
+
     public function testBrowserPricesAreNeverUsed(): void
     {
         // Prices in the payload are refused outright; the subtotal the browser shows must match the server's.

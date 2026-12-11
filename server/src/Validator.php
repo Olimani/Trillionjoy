@@ -18,7 +18,10 @@ final class Validator
         'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'];
 
     // Letters (any language) with their accent marks, single spaces, hyphens or apostrophes between them.
-    public const NAME_RE = "/^\\p{L}\\p{M}*(?:[ '\\-]?\\p{L}\\p{M}*)*$/u";
+    // Letters (any language, with accent marks). Between parts: one space, hyphen or apostrophe, or a full stop
+    // optionally followed by a space or hyphen (initials and titles: "Ada O. Okafor", "Dr. Ada", "J.R.R. Tolkien").
+    // A name may end with a full stop ("Okafor Jr."). The same rule is in assets/checkout.js.
+    public const NAME_RE = "/^\\p{L}\\p{M}*(?:(?:\\.[ \\-]?|[ '\\-])?\\p{L}\\p{M}*)*\\.?$/u";
     public const EMAIL_RE = "/^[A-Za-z0-9!#$%&'*+\\/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+\\/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z]{2,}$/";
     private const SPACES = '[\s\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]';
 

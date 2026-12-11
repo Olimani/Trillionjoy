@@ -3,8 +3,8 @@
  *
  * What this does:  collects and validates customer + delivery details, shows an order summary built from the
  *                  site's own product data, and a final review. The order is then either
- *                  - placed online (POST /api/orders.php, Phase 3), when TJ_CONFIG.ordersApi is true or a staff
- *                    member has turned on staff test mode (/checkout#staff-test), or
+ *                  - placed online (POST /api/orders.php, Phase 3), when TJ_CONFIG.ordersApi is true, or when it is
+ *                    "staff" and a staff member has turned on staff test mode (/checkout#staff-test), or
  *                  - sent to the team through WhatsApp / email (always available as a fallback).
  * What it does NOT do: take payment, calculate delivery, or mark anything as paid. The server prices every
  *                  order from its own product list; the browser's prices are only compared, never trusted.
@@ -26,14 +26,18 @@
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- online ordering switch and staff test mode ---------- */
+  // Staff test mode exists only while TJ_CONFIG.ordersApi is "staff" or true. With the switch off (false, the
+  // default) #staff-test does nothing at all, and any token left in this tab from earlier is forgotten.
   var STAFF_KEY = "tj_staff_test_token";
   function staffToken() { try { return window.sessionStorage.getItem(STAFF_KEY) || ""; } catch (e) { return ""; } }
-  if (location.hash === "#staff-test" && !staffToken()) {
+  function forgetStaffToken() { try { window.sessionStorage.removeItem(STAFF_KEY); } catch (e) {} }
+  if (!CONFIG.staffTestAllowed || location.hash === "#staff-test-off") {
+    forgetStaffToken();
+  } else if (location.hash === "#staff-test" && !staffToken()) {
     var t = window.prompt("Staff test mode: paste the staff test token from the private server config.");
     if (t && t.trim().length >= 32) { try { window.sessionStorage.setItem(STAFF_KEY, t.trim()); } catch (e) {} }
   }
-  if (location.hash === "#staff-test-off") { try { window.sessionStorage.removeItem(STAFF_KEY); } catch (e) {} }
-  var STAFF = !!staffToken();
+  var STAFF = CONFIG.staffTestAllowed === true && !!staffToken();
   var ONLINE = CONFIG.ordersApi === true || STAFF;
 
   var STATES = ["Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River", "Delta",
@@ -65,11 +69,12 @@
     return null;
   }
 
-  // Names: letters in any language (with their accent marks), single spaces, hyphens or apostrophes between
-  // them. One-word names are fine. The same rule runs on the server (server/src/Validator.php).
+  // Names: letters in any language (with their accent marks). Between parts: one space, hyphen or apostrophe, or a
+  // full stop optionally followed by a space or hyphen (initials and titles: "Ada O. Okafor", "Dr. Ada"). A name may
+  // end with a full stop. One-word names are fine. The same rule runs on the server (server/src/Validator.php).
   var NAME_RE, LETTER_RE;
-  try { NAME_RE = new RegExp("^\\p{L}\\p{M}*(?:[ '\\-]?\\p{L}\\p{M}*)*$", "u"); LETTER_RE = new RegExp("\\p{L}", "gu"); }
-  catch (e) { NAME_RE = /^[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][\u0300-\u036F]*(?:[ '\-]?[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][\u0300-\u036F]*)*$/; LETTER_RE = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/g; }
+  try { NAME_RE = new RegExp("^\\p{L}\\p{M}*(?:(?:\\.[ \\-]?|[ '\\-])?\\p{L}\\p{M}*)*\\.?$", "u"); LETTER_RE = new RegExp("\\p{L}", "gu"); }
+  catch (e) { NAME_RE = /^[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][\u0300-\u036F]*(?:(?:\.[ \-]?|[ '\-])?[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][\u0300-\u036F]*)*\.?$/; LETTER_RE = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/g; }
   var EMAIL_RE = /^[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
   function normaliseName(v) {
     v = String(v == null ? "" : v);
@@ -82,7 +87,7 @@
       v = normaliseName(v);
       if (!v) return "Please enter your full name.";
       if (v.length > 80) return "Please keep your name under 80 characters.";
-      if (!NAME_RE.test(v)) return "Please use letters, with a single space, hyphen or apostrophe between parts of your name.";
+      if (!NAME_RE.test(v)) return "Please use letters, with a single space, hyphen, apostrophe or full stop between parts of your name.";
       if ((v.match(LETTER_RE) || []).length < 2) return "Please enter your full name.";
       return "";
     },

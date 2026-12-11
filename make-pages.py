@@ -4,7 +4,7 @@ Each folder gets a copy of the site with its own title and canonical address, so
 https://trillionjoy.ng/collection works with no # and no server setup.
 It also applies the WhatsApp number and email from window.TJ_CONFIG (top of index.html) to every link.
 Run after editing index.html:  python3 make-pages.py   (the deploy workflow also runs it)."""
-import os, re
+import json, os, re
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DOMAIN = "https://trillionjoy.ng"
 PAGES = {
@@ -37,6 +37,12 @@ m = re.search(r'window\.TJ_CONFIG=\{[^}]*"email":"([^"]+)"', src)
 assert m, "window.TJ_CONFIG with an email was not found at the top of index.html"
 EMAIL = m.group(1)
 assert re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", EMAIL), "TJ_CONFIG email is not a valid address: %s" % EMAIL
+# Online ordering switch: must be written exactly as false, "staff" or true (see DEPLOY.md, Online orders).
+m = re.search(r'window\.TJ_CONFIG=(\{[^<]*?\});', src)
+assert m, "window.TJ_CONFIG was not found at the top of index.html"
+ORDERS_API = json.loads(m.group(1)).get("ordersApi", False)
+assert ORDERS_API is False or ORDERS_API is True or ORDERS_API == "staff", \
+    'TJ_CONFIG ordersApi must be false, "staff" or true, not %r' % (ORDERS_API,)
 old = set(re.findall(r'mailto:([^?"\'&\s]+)', src)) | set(re.findall(r'"email":"([^"]+)"', src))
 synced = src
 for addr in sorted(old - {EMAIL}, key=len, reverse=True):

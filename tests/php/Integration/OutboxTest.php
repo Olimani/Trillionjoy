@@ -34,6 +34,9 @@ final class OutboxTest extends IntegrationTestCase
     /** @return array{id:int, ref:string} */
     private function placeOrder(): array
     {
+        // Every order in these tests is placed at a fixed time, before the times the tests then move the clock to,
+        // so the results never depend on the time of day the tests run.
+        Clock::set(new \DateTimeImmutable('2026-12-11 09:00:00', new \DateTimeZone('UTC')));
         $r = $this->post(self::payload(), [], null, '203.0.113.10', true, $ep);
         self::assertSame(201, $r->status);
         return ['id' => (int) $ep->createdOrderId, 'ref' => $r->data['order']['reference']];

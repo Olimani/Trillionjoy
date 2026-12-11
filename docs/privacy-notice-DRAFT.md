@@ -7,9 +7,11 @@
 > 3. Have the final text reviewed by someone qualified in Nigerian data protection law (Nigeria Data Protection Act 2023).
 >
 > Open questions for the business:
-> - The website currently says "Trillion Joy is a brand of **Mani Productions**" (footer, "By Mani Productions" badge,
->   and the parent organisation listed for Google). The parent company was also given as "Mani Pictures Productions
->   Limited" and "ManiPictures Productions". Which is the exact registered name? The website text should match it.
+> - TRILLION JOY operates under its parent company, ManiPictures Productions. The exact registered legal name, RC
+>   number and registered address must be taken from the CAC certificate; none of them is assumed in this draft.
+> - The live website currently says "Trillion Joy is a brand of Mani Productions" (footer, "By Mani Productions"
+>   badge, and the parent organisation listed for Google). Once the registered name is confirmed, the website text
+>   should be updated to match it.
 > - Is the company required to appoint a Data Protection Officer or register with the NDPC? [TO CONFIRM]
 
 ---
@@ -21,12 +23,12 @@
 **TRILLION JOY** is the brand name under which we sell premium hampers and corporate gifts at trillionjoy.ng.
 
 TRILLION JOY is not a separate company. It is a brand owned and operated by its parent company,
-**[TO CONFIRM: exact registered name, e.g. "Mani Pictures Productions Limited"]**, a company registered in Nigeria
-(RC number **[TO CONFIRM]**), with its registered address at **[TO CONFIRM]**.
+**[TO CONFIRM: exact registered legal name]** (RC number **[TO CONFIRM]**), whose registered address is
+**[TO CONFIRM]**.
 
 That company is the **data controller** responsible for your personal data when you use trillionjoy.ng or order from
 TRILLION JOY. Wherever this notice says "TRILLION JOY", "we" or "us", it means that company acting through the
-TRILLION JOY brand. Your order, emails and receipts will always say TRILLION JOY.
+TRILLION JOY brand. Order confirmations and emails will always say TRILLION JOY.
 
 **Contact for privacy questions:** [TO CONFIRM: e.g. info@trillionjoy.ng], or by post at the address above.
 [TO CONFIRM: Data Protection Officer name and contact, if one is appointed.]

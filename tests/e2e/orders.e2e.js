@@ -37,12 +37,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function newPage(browser, opts = {}) {
   const ctx = await browser.newContext(opts.device ? { ...devices[opts.device] } : { viewport: { width: 1280, height: 900 } });
-  if (opts.online !== false) {
-    // Turn the switch on for this test only (the shipped site has ordersApi:false).
-    await ctx.addInitScript(() => {
+  // online: true (default) = switch on; "staff" = staff test only; false = the shipped site, untouched (ordersApi:false).
+  const sw = opts.online === undefined ? true : opts.online;
+  if (sw !== false) {
+    await ctx.addInitScript((value) => {
       let v;
-      Object.defineProperty(window, "TJ_CONFIG", { configurable: true, get() { return v; }, set(x) { v = Object.assign({}, x, { ordersApi: true }); } });
-    });
+      Object.defineProperty(window, "TJ_CONFIG", { configurable: true, get() { return v; }, set(x) { v = Object.assign({}, x, { ordersApi: value }); } });
+    }, sw);
   }
   await ctx.addInitScript((items) => {
     if (!sessionStorage.getItem("tj_seeded")) {
@@ -285,10 +286,47 @@ async function toReview(page, v) {
       await ctx.close();
     }
 
-    /* 10. Staff test mode with the public switch OFF: needs the token; saved as a test order. */
+    /* 10a. Switch OFF (as shipped): #staff-test does nothing for anyone, and an old token is forgotten. */
     {
       resetDb();
       const { ctx, page } = await newPage(browser, { online: false });
+      let dialogs = 0;
+      page.on("dialog", (d) => { dialogs++; d.accept(STAFF_TOKEN); });
+      await page.goto(BASE + "/checkout#staff-test");
+      await page.waitForSelector("[data-co-form]");
+      await sleep(300);
+      check("switch off: shipped page has ordersApi false", await page.evaluate(() => window.TJ_CONFIG.ordersApi === false));
+      check("switch off: no staff prompt", dialogs === 0);
+      check("switch off: no staff banner", await page.locator(".tj-staff-banner").count() === 0);
+      check("switch off: not online", await page.evaluate(() => window.TJCheckout.online === false && window.TJCheckout.staff === false));
+      await page.evaluate((t) => sessionStorage.setItem("tj_staff_test_token", t), STAFF_TOKEN);
+      await page.goto(BASE + "/checkout");
+      await page.waitForSelector("[data-co-form]");
+      check("switch off: a stored token is ignored", await page.locator(".tj-staff-banner").count() === 0 && await page.evaluate(() => window.TJCheckout.staff === false));
+      check("switch off: a stored token is removed", await page.evaluate(() => sessionStorage.getItem("tj_staff_test_token") === null));
+      await fillDetails(page);
+      check("switch off: WhatsApp/email only, no Place order", await page.locator("[data-place-order]").count() === 0 && await page.locator('[data-send="wa"]').count() === 1);
+      check("switch off: no order saved", sql("SELECT COUNT(*) FROM orders") === "0");
+      await ctx.close();
+    }
+
+    /* 10b. Switch "staff", no token: customers see WhatsApp/email only. */
+    {
+      const { ctx, page } = await newPage(browser, { online: "staff" });
+      let dialogs = 0;
+      page.on("dialog", (d) => { dialogs++; d.dismiss(); });
+      await page.goto(BASE + "/checkout");
+      await page.waitForSelector("[data-co-form]");
+      check("staff switch: no prompt without #staff-test", dialogs === 0);
+      await fillDetails(page);
+      check("staff switch: customers still WhatsApp/email only", await page.locator("[data-place-order]").count() === 0 && await page.locator('[data-send="wa"]').count() === 1);
+      await ctx.close();
+    }
+
+    /* 10c. Staff test mode with ordersApi "staff": needs the token; saved as a test order. */
+    {
+      resetDb();
+      const { ctx, page } = await newPage(browser, { online: "staff" });
       page.on("dialog", (d) => d.accept(STAFF_TOKEN));
       await page.goto(BASE + "/checkout#staff-test");
       await page.waitForSelector(".tj-staff-banner");
@@ -301,7 +339,7 @@ async function toReview(page, v) {
       check("staff: saved with is_test=1", sql("SELECT is_test FROM orders") === "1");
       await page.click("[data-staff-off]").catch(() => {});
       await ctx.close();
-      const { ctx: c2, page: p2 } = await newPage(browser, { online: false });
+      const { ctx: c2, page: p2 } = await newPage(browser, { online: "staff" });
       await p2.goto(BASE + "/checkout");
       await p2.waitForSelector("[data-co-form]");
       check("staff: mode does not leak to a new session", await p2.locator(".tj-staff-banner").count() === 0);

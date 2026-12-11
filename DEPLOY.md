@@ -60,9 +60,16 @@ exactly as before: customers send their order by WhatsApp or email.
 
 | Switch | Where | Off | On |
 |---|---|---|---|
-| Browser | `TJ_CONFIG.ordersApi` in `index.html` (deployed from GitHub) | `false` | `true` |
+| Browser | `TJ_CONFIG.ordersApi` in `index.html` (deployed from GitHub) | `false` | `"staff"` (staff testing only), then `true` |
 | Server | `orders_mode` in `~/trillionjoy_private/config.php` (on the server only) | `'off'` | `'staff_test'`, then `'live'` |
 | Staff test | `/checkout#staff-test` asks for the staff test token (this browser tab only) | not entered | entered |
+
+`TJ_CONFIG.ordersApi` accepts exactly three values. Anything else stops the deploy with a message.
+- `false`: online ordering is off. `/checkout#staff-test` does nothing (no prompt, no banner), and a staff token
+  left in a browser tab from earlier is forgotten. This is the setting in the code today.
+- `"staff"`: customers still see only WhatsApp/email. Staff can open `/checkout#staff-test` and enter the token.
+  Use it only during the staff test in Step 8.
+- `true`: customers can place orders online (with WhatsApp/email still offered).
 
 No Cloudflare or other proxy is used: Go54 serves the site directly. `trusted_proxies` stays empty, and the customer's
 address is taken from the connection itself (`REMOTE_ADDR`). Do not change this unless a proxy in front of the site
@@ -149,15 +156,17 @@ the mailbox login (no email is sent) and that the cron job has run recently with
 Every line must say `ok` (warnings explained) before you continue.
 
 ## Step 8: staff test, then go live
-1. In `config.php` set `orders_mode` to `'staff_test'`. (Customers still see WhatsApp/email only.)
+1. In `config.php` set `orders_mode` to `'staff_test'`, and in `index.html` in GitHub change `"ordersApi":false` to
+   `"ordersApi":"staff"`. Customers still see WhatsApp/email only.
 2. On your phone and on a computer, open `https://trillionjoy.ng/checkout#staff-test`, enter the staff test token,
    and place 2 or 3 test orders. Check that:
    - the confirmation shows a reference such as `TJ-261211-ABCDE`, marked TEST, and says it is not a payment receipt;
    - both emails arrive (customer and team), with `[TEST]` in the subject and not in spam;
    - the orders appear in phpMyAdmin (`orders`, `is_test` = 1), and the `orders_needing_attention` view is empty after 30 minutes.
-   Then open `/checkout#staff-test-off` to leave test mode.
+   Then open `/checkout#staff-test-off` to leave test mode. If you are not going live straight away, set
+   `"ordersApi"` back to `false` and `orders_mode` back to `'off'`.
 3. Remove the test orders: `PHP85 ~/trillionjoy_app/bin/cleanup.php --delete-test-orders`.
-4. Go live (needs your explicit approval): set `orders_mode` to `'live'` in `config.php`, and change `"ordersApi":false` to
+4. Go live (needs your explicit approval): set `orders_mode` to `'live'` in `config.php`, and change `"ordersApi":"staff"` to
    `"ordersApi":true` in `index.html` in GitHub (this deploys automatically).
 
 ## Turning it off (rollback)

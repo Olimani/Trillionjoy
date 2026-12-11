@@ -115,6 +115,7 @@ final class SmtpDeliveryTest extends IntegrationTestCase
     public function testMailServerDownThenBack(): void
     {
         $c = $this->config();
+        Clock::set(new \DateTimeImmutable('2026-12-11 09:00:00', new \DateTimeZone('UTC'))); // placed before the times used below
         $r = $this->post(self::payload(), [], $c, '203.0.113.10', true, $ep);
         $id = (int) $ep->createdOrderId;
         $before = $this->db()->query("SELECT * FROM orders WHERE id = $id")->fetch();
