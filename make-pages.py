@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates /our-story, /collection, /corporate-gifting, /contact and /cart from index.html.
+"""Generates /our-story, /collection, /corporate-gifting, /contact, /cart and /checkout from index.html.
 Each folder gets a copy of the site with its own title and canonical address, so
 https://trillionjoy.ng/collection works with no # and no server setup.
 It also applies the WhatsApp number and email from window.TJ_CONFIG (top of index.html) to every link.
@@ -52,22 +52,38 @@ for slug, title in PAGES.items():
     h = h.replace('<meta property="og:url" content="%s/"/>' % DOMAIN, '<meta property="og:url" content="%s/%s"/>' % (DOMAIN, slug))
     os.makedirs(os.path.join(ROOT, slug), exist_ok=True)
     open(os.path.join(ROOT, slug, "index.html"), "w", encoding="utf-8").write(h)
-# /cart: same header, footer and styles, with the page content replaced by the cart (filled in by assets/cart.js).
-# Not indexed by search engines and not listed in the sitemap.
-CART_MAIN = ('<main id="cart" class="tj-page"><div data-cart-page><div class="container-x tj-page__inner">'
-             '<h1 class="tj-page__title">Your Cart</h1>'
-             '<noscript><p class="tj-note">Please turn on JavaScript to use the cart, or order on WhatsApp or by email.</p></noscript>'
-             '</div></div></main>')
-h = re.sub(r"<title>.*?</title>", "<title>Your Cart | Trillion Joy</title>", src, count=1, flags=re.S)
-h = h.replace('<link rel="canonical" href="%s/"/>' % DOMAIN, '<link rel="canonical" href="%s/cart"/><meta name="robots" content="noindex, follow"/>' % DOMAIN)
-h = h.replace('<meta property="og:url" content="%s/"/>' % DOMAIN, '<meta property="og:url" content="%s/cart"/>' % DOMAIN)
-h, n = re.subn(r"<main>.*?</main>", lambda m: CART_MAIN, h, count=1, flags=re.S)
-assert n == 1, "could not find <main> in index.html"
-h = h.replace("<body>", '<body class="tj-on-cart">', 1)
-os.makedirs(os.path.join(ROOT, "cart"), exist_ok=True)
-open(os.path.join(ROOT, "cart", "index.html"), "w", encoding="utf-8").write(h)
+# App pages (/cart, /checkout): same header, footer and styles, with the page content replaced by a shell that
+# assets/cart.js / assets/checkout.js fill in. Not indexed by search engines and not listed in the sitemap.
+def app_page(slug, title, main, extra_head="", extra_scripts=""):
+    h = re.sub(r"<title>.*?</title>", "<title>%s</title>" % title, src, count=1, flags=re.S)
+    h = h.replace('<link rel="canonical" href="%s/"/>' % DOMAIN, '<link rel="canonical" href="%s/%s"/><meta name="robots" content="noindex, follow"/>' % (DOMAIN, slug))
+    h = h.replace('<meta property="og:url" content="%s/"/>' % DOMAIN, '<meta property="og:url" content="%s/%s"/>' % (DOMAIN, slug))
+    h, n = re.subn(r"<main>.*?</main>", lambda m: main, h, count=1, flags=re.S)
+    assert n == 1, "could not find <main> in index.html"
+    # tj-on-cart gives these pages a solid header and hides the floating WhatsApp button
+    h = h.replace("<body>", '<body class="%s">' % ("tj-on-cart" if slug == "cart" else "tj-on-cart tj-on-" + slug), 1)
+    if extra_head:
+        assert h.count("</head>") == 1; h = h.replace("</head>", extra_head + "</head>")
+    if extra_scripts:
+        tag = '<script src="/assets/cart.js" defer></script>'
+        assert h.count(tag) == 1, "cart.js script tag not found"; h = h.replace(tag, tag + extra_scripts)
+    os.makedirs(os.path.join(ROOT, slug), exist_ok=True)
+    open(os.path.join(ROOT, slug, "index.html"), "w", encoding="utf-8").write(h)
+
+app_page("cart", "Your Cart | Trillion Joy",
+         '<main id="cart" class="tj-page"><div data-cart-page><div class="container-x tj-page__inner">'
+         '<h1 class="tj-page__title">Your Cart</h1>'
+         '<noscript><p class="tj-note">Please turn on JavaScript to use the cart, or order on WhatsApp or by email.</p></noscript>'
+         '</div></div></main>')
+app_page("checkout", "Checkout | Trillion Joy",
+         '<main id="checkout" class="tj-page"><div data-checkout-page><div class="container-x tj-page__inner">'
+         '<h1 class="tj-page__title">Checkout</h1>'
+         '<noscript><p class="tj-note">Please turn on JavaScript to check out, or order on WhatsApp or by email.</p></noscript>'
+         '</div></div></main>',
+         extra_head='<link rel="stylesheet" href="/assets/checkout.css"/>',
+         extra_scripts='<script src="/assets/checkout.js" defer></script>')
 
 urls = [DOMAIN + "/"] + ["%s/%s" % (DOMAIN, s) for s in PAGES]
 open(os.path.join(ROOT, "sitemap.xml"), "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join("  <url><loc>%s</loc></url>\n" % u for u in urls) + "</urlset>\n")
 open(os.path.join(ROOT, "robots.txt"), "w").write("User-agent: *\nAllow: /\nSitemap: %s/sitemap.xml\n" % DOMAIN)
-print("Generated:", ", ".join(list(PAGES) + ["cart"]))
+print("Generated:", ", ".join(list(PAGES) + ["cart", "checkout"]))

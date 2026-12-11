@@ -20,6 +20,7 @@
     whatsapp: SITE.whatsapp,
     email: SITE.email,
     cartUrl: "/cart",
+    checkoutUrl: "/checkout",
     shopUrl: "/collection"
   };
 
@@ -374,9 +375,9 @@
     foot.hidden = false;
     foot.innerHTML =
       '<div class="tj-sum-row"><span>Subtotal <small>(' + countLabel(n) + ')</small></span><strong>' + naira(Cart.subtotal()) + '</strong></div>' +
-      '<p class="tj-note">Delivery is arranged with our team when you place your order. No payment is taken on this website.</p>' +
-      '<a href="' + CONFIG.cartUrl + '" class="btn-gold tj-btn-block tj-btn-gold">View cart &amp; place order</a>' +
-      '<button type="button" class="tj-text-btn" data-cart-close>Continue shopping</button>';
+      '<p class="tj-note">Subtotal covers the hampers only. Delivery charges are confirmed separately by our team. No payment is taken on this website.</p>' +
+      '<a href="' + CONFIG.checkoutUrl + '" class="btn-gold tj-btn-block tj-btn-gold" data-checkout-link>Proceed to checkout</a>' +
+      '<div class="tj-drawer__links"><a href="' + CONFIG.cartUrl + '" class="tj-text-btn">View cart</a><button type="button" class="tj-text-btn" data-cart-close>Continue shopping</button></div>';
   }
 
   function isOpen() { return drawerRoot && !drawerRoot.hidden && drawerRoot.classList.contains("is-open"); }
@@ -403,6 +404,9 @@
     if (!keepFocus && lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus();
   }
   Cart.open = openDrawer;
+  Cart.naira = naira;
+  Cart.esc = esc;
+  Cart.icons = ICON;
   Cart.close = closeDrawer;
 
   /* ---------- cart page (/cart) ---------- */
@@ -444,11 +448,15 @@
         '<div class="tj-summary__muted"><dt>Delivery</dt><dd>Confirmed with our team</dd></div>' +
       '</dl>' +
       '<div class="tj-sum-row tj-sum-row--lg"><span>Subtotal <small>(' + countLabel(n) + ')</small></span><strong>' + naira(Cart.subtotal()) + '</strong></div>' +
+      '<p class="tj-summary__hint">Hampers only. Delivery charges are confirmed separately.</p>' +
       '<div class="tj-summary__actions">' +
-        (CONFIG.whatsapp ? '<a href="' + esc(waLink()) + '" target="_blank" rel="noopener noreferrer" class="btn-red tj-btn-block">' + ICON.wa + ' Order via WhatsApp</a>' : '') +
-        (CONFIG.email ? '<a href="' + esc(mailLink()) + '" class="btn-green tj-btn-block">' + ICON.mail + ' Order via email</a>' : '') +
+        '<a href="' + CONFIG.checkoutUrl + '" class="btn-red tj-btn-block" data-checkout-link>Proceed to checkout</a>' +
       '</div>' +
-      '<p class="tj-note">Your cart is sent to our team, who confirm availability, delivery and payment with you directly. No payment is taken on this website.</p>';
+      ((CONFIG.whatsapp || CONFIG.email) ? '<div class="tj-quick"><p class="tj-quick__label">Or send your cart directly</p><div class="tj-quick__row">' +
+        (CONFIG.whatsapp ? '<a href="' + esc(waLink()) + '" target="_blank" rel="noopener noreferrer" class="tj-quick__btn" data-quick-wa>' + ICON.wa + ' WhatsApp</a>' : '') +
+        (CONFIG.email ? '<a href="' + esc(mailLink()) + '" class="tj-quick__btn" data-quick-mail>' + ICON.mail + ' Email</a>' : '') +
+      '</div></div>' : '') +
+      '<p class="tj-note">No payment is taken on this website. Our team confirms availability, delivery and payment with you directly.</p>';
   }
 
   /* ---------- add to cart buttons ---------- */
