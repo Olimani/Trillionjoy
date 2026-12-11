@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates /our-story, /collection, /corporate-gifting and /contact from index.html.
+"""Generates /our-story, /collection, /corporate-gifting, /contact and /cart from index.html.
 Each folder gets a copy of the site with its own title and canonical address, so
 https://trillionjoy.ng/collection works with no # and no server setup.
 Run after editing index.html:  python3 make-pages.py   (the deploy workflow also runs it)."""
@@ -19,7 +19,22 @@ for slug, title in PAGES.items():
     h = h.replace('<meta property="og:url" content="%s/"/>' % DOMAIN, '<meta property="og:url" content="%s/%s"/>' % (DOMAIN, slug))
     os.makedirs(os.path.join(ROOT, slug), exist_ok=True)
     open(os.path.join(ROOT, slug, "index.html"), "w", encoding="utf-8").write(h)
+# /cart: same header, footer and styles, with the page content replaced by the cart (filled in by assets/cart.js).
+# Not indexed by search engines and not listed in the sitemap.
+CART_MAIN = ('<main id="cart" class="tj-page"><div data-cart-page><div class="container-x tj-page__inner">'
+             '<h1 class="tj-page__title">Your Cart</h1>'
+             '<noscript><p class="tj-note">Please turn on JavaScript to use the cart, or order on WhatsApp or by email.</p></noscript>'
+             '</div></div></main>')
+h = re.sub(r"<title>.*?</title>", "<title>Your Cart | Trillion Joy</title>", src, count=1, flags=re.S)
+h = h.replace('<link rel="canonical" href="%s/"/>' % DOMAIN, '<link rel="canonical" href="%s/cart"/><meta name="robots" content="noindex, follow"/>' % DOMAIN)
+h = h.replace('<meta property="og:url" content="%s/"/>' % DOMAIN, '<meta property="og:url" content="%s/cart"/>' % DOMAIN)
+h, n = re.subn(r"<main>.*?</main>", lambda m: CART_MAIN, h, count=1, flags=re.S)
+assert n == 1, "could not find <main> in index.html"
+h = h.replace("<body>", '<body class="tj-on-cart">', 1)
+os.makedirs(os.path.join(ROOT, "cart"), exist_ok=True)
+open(os.path.join(ROOT, "cart", "index.html"), "w", encoding="utf-8").write(h)
+
 urls = [DOMAIN + "/"] + ["%s/%s" % (DOMAIN, s) for s in PAGES]
 open(os.path.join(ROOT, "sitemap.xml"), "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join("  <url><loc>%s</loc></url>\n" % u for u in urls) + "</urlset>\n")
 open(os.path.join(ROOT, "robots.txt"), "w").write("User-agent: *\nAllow: /\nSitemap: %s/sitemap.xml\n" % DOMAIN)
-print("Generated:", ", ".join(PAGES))
+print("Generated:", ", ".join(list(PAGES) + ["cart"]))
