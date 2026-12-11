@@ -14,8 +14,8 @@ build and tests only and never upload. A green tick on the run means the site is
 **A change takes about 5 minutes to appear on the site** (sometimes up to 10 when GitHub is busy).
 
 ## One-time setup
-1. In your hosting control panel (cPanel), create an FTP account limited to the site folder
-   (cPanel > FTP Accounts). Note the FTP host, username and password.
+1. In your hosting control panel, create an FTP account limited to the site's domain folder
+   (on Go54 DirectAdmin: FTP Management; the account in use is `deploy@trillionjoy.ng`). Note the FTP host, username and password.
 2. In GitHub: repo > Settings > Secrets and variables > Actions > New repository secret. Add:
 
 | Secret | Value |
@@ -52,8 +52,8 @@ rewrite rule below it serves the folder's `index.html` (without that rule those 
 
 ## Changing the WhatsApp number or business email
 Both live in ONE place: the first line inside `<head>` of `index.html`:
-`window.TJ_CONFIG={"whatsapp":"2347016799207","email":"info@trillionjoy.ng","ordersApi":false}`
-(`ordersApi` is the online-ordering switch; see "Online orders" below. Leave it as it is.)
+`window.TJ_CONFIG={"whatsapp":"2347016799207","email":"info@trillionjoy.ng","ordersApi":"staff"}`
+(`ordersApi` is the online-ordering switch; see "Online orders" below. Change it only as described there.)
 Write the WhatsApp number in international form with no `+` or spaces (e.g. `2347016799207`), then commit.
 The build runs `make-pages.py`, which updates every WhatsApp link, the number shown in the Contact section,
 the cart's "Order via WhatsApp" button and all the page copies. If the number is written in the wrong form,
@@ -64,9 +64,9 @@ An invalid address also stops the deploy with a message.
 
 ---
 
-# Online orders (Phase 3): Go54 cPanel set-up
+# Online orders (Phase 3): Go54 set-up (DirectAdmin)
 
-Online ordering is **OFF** in this code. It has three switches. Each defaults to off, and all three must be on before a
+Online ordering is **not open to customers**: the code ships with `ordersApi` `"staff"` (staff testing only). It has three switches. Each defaults to off, and all three must be on before a
 customer can place an order online. With any switch off, or anything missing or broken, the checkout keeps working
 exactly as before: customers send their order by WhatsApp or email.
 
@@ -78,9 +78,9 @@ exactly as before: customers send their order by WhatsApp or email.
 
 `TJ_CONFIG.ordersApi` accepts exactly three values. Anything else stops the deploy with a message.
 - `false`: online ordering is off. `/checkout#staff-test` does nothing (no prompt, no banner), and a staff token
-  left in a browser tab from earlier is forgotten. This is the setting in the code today.
+  left in a browser tab from earlier is forgotten.
 - `"staff"`: customers still see only WhatsApp/email. Staff can open `/checkout#staff-test` and enter the token.
-  Use it only during the staff test in Step 8.
+  Use it only during the staff test in Step 8. This is the setting in the code now (staff test).
 - `true`: customers can place orders online (with WhatsApp/email still offered).
 
 No Cloudflare or other proxy is used: Go54 serves the site directly. `trusted_proxies` stays empty, and the customer's
@@ -88,97 +88,92 @@ address is taken from the connection itself (`REMOTE_ADDR`). Do not change this 
 is independently confirmed.
 
 ## Where the files live on Go54
+Go54 hosts trillionjoy.ng on **DirectAdmin** with CloudLinux (account `trillio5`). The website folder is
+`~/domains/trillionjoy.ng/public_html`; `~/public_html` is only a shortcut (symlink) to it.
 ```
-/home/<cpanel-user>/
-├── public_html/                 the website (uploaded by GitHub Actions), plus api/orders.php only
-├── trillionjoy_app/             the order code and PHPMailer (uploaded by GitHub Actions, NOT web-reachable)
-└── trillionjoy_private/         created by you, by hand. Never in GitHub, never overwritten by a deploy
-    ├── config.php               passwords and settings (permissions 600)
-    └── logs/                    app logs (no customer personal data), cron heartbeat
+/home/trillio5/
+├── domains/trillionjoy.ng/                 where the deploy FTP account (deploy@trillionjoy.ng) starts
+│   ├── public_html/                        the website (uploaded by GitHub Actions), plus api/orders.php only
+│   ├── trillionjoy_app/                    the order code and PHPMailer (uploaded by GitHub Actions, NOT web-reachable), 700
+│   └── trillionjoy_private  ->  /home/trillio5/trillionjoy_private     (a symlink)
+└── trillionjoy_private/                    created on the server only. Never in GitHub, never touched by a deploy, 700
+    ├── config.php                          passwords and settings, 600
+    └── logs/                               app logs (no customer personal data), cron heartbeat, setup reports, 700
 ```
-`public_html/api/orders.php` contains no logic and no secrets. If `trillionjoy_app` or the config is missing, it
-answers "orders unavailable" and the checkout falls back to WhatsApp/email.
+Why this shape: `api/orders.php` loads `trillionjoy_app/` from the folder above `public_html`, and the backend reads its
+settings from `trillionjoy_private/` next to its own folder. The real settings folder sits higher up, in the account's home
+folder, outside what the deploy FTP account can reach, so the FTP password stored in GitHub cannot read the database password.
+The symlink lets PHP find it there. `api/orders.php` contains no logic and no secrets. If `trillionjoy_app` or the config is
+missing, it answers "orders unavailable" and the checkout falls back to WhatsApp/email.
 
-## Step 1: PHP 8.5
-1. cPanel > **MultiPHP Manager** (or **Select PHP Version**, depending on the Go54 plan): set `trillionjoy.ng` to PHP 8.5.
-   Make sure these extensions are on: `pdo_mysql`, `mbstring`, `openssl`, `ctype`, `filter`, `hash`, and ideally `intl`.
-2. **Important:** MultiPHP Manager may write a block like this into `public_html/.htaccess`:
-   ```
-   # php -- BEGIN cPanel-generated handler, do not edit
-   ...
-   # php -- END cPanel-generated handler, do not edit
-   ```
-   The next deploy would overwrite `.htaccess` from GitHub and remove it, which can silently switch the site back to
-   the old PHP version. (Orders would then switch themselves off, but nothing would tell you why.) After changing the
-   version, open `public_html/.htaccess` in File Manager. If such a block is there, copy those lines (they contain no
-   secrets) so they can be added to `.htaccess` in GitHub before the next deploy.
-3. Find the command-line PHP 8.5 path for cron. In cPanel > **Terminal**, run:
-   ```
-   ls /opt/cpanel/ea-php85/root/usr/bin/php /opt/alt/php85/usr/bin/php 2>/dev/null
-   ```
-   Use whichever path is printed (below it is written as `PHP85`). If neither exists or Terminal is not available,
-   ask Go54 support: "What is the full path of the PHP 8.5 command-line binary for cron jobs?"
+Below, `PHP85` means `/opt/alt/php85/usr/bin/php` (PHP 8.5 command line on this server).
 
-## Step 2: database
-1. cPanel > **MySQL Databases** > Create New Database, e.g. `orders` (cPanel names it `<cpanel-user>_orders`).
-2. Create a user, e.g. `<cpanel-user>_tjweb`, with a long generated password (use cPanel's Password Generator).
-3. Add the user to the database with **only** these privileges: `SELECT`, `INSERT`, `UPDATE`, `DELETE`. Not "ALL PRIVILEGES".
-4. cPanel > **phpMyAdmin** > select the new database > **Import** > choose `db/001_init.sql` from this repository > Go.
-   (Importing needs your main cPanel login, which phpMyAdmin uses automatically, not the limited user.)
+## Step 1: PHP 8.5 (done)
+1. DirectAdmin > **Select PHP version** (CloudLinux PHP Selector): PHP 8.5 for the account, with `pdo_mysql`, `mbstring`,
+   `openssl`, `ctype`, `filter`, `hash` and ideally `intl` enabled.
+2. If the control panel ever writes a PHP handler block into `public_html/.htaccess`, copy those lines (they contain no
+   secrets) into `.htaccess` in GitHub before the next deploy; otherwise the deploy overwrites them, which can silently switch
+   the site to another PHP version (orders would then switch themselves off).
+
+## Step 2: database (done)
+1. DirectAdmin > **MySQL Management**: database `trillio5_Shop`, user `trillio5_tj_orders` with **only** `SELECT`, `INSERT`,
+   `UPDATE`, `DELETE`. MariaDB 11.4 adds `DELETE HISTORY` and `SHOW CREATE ROUTINE` to such a user by itself; they cannot be
+   unticked and have no effect here (no system-versioned tables, no stored routines).
+2. Import `db/001_init.sql` once: MySQL Management > **phpMyAdmin** > click `trillio5_Shop` > Import > Go. The tables cannot
+   be created by the limited user, which is correct. phpMyAdmin's "Static analysis" warnings about `CHECK` are cosmetic; the
+   result line "Import has been successfully finished, 9 queries executed" is what counts. Never import a second time.
 
 ## Step 3: mailbox
-1. cPanel > **Email Accounts** > Create `orders@trillionjoy.ng` with a strong password.
-2. **Connect Devices** shows the SMTP host and port (usually `mail.trillionjoy.ng`, port 465 SSL).
-3. cPanel > **Email Deliverability**: SPF and DKIM for `trillionjoy.ng` should show as valid. Use "Repair" if offered.
-   Add a DMARC record if there is none (start with `v=DMARC1; p=none; rua=mailto:info@trillionjoy.ng`).
+1. DirectAdmin > **E-Mail Accounts**: `orders@trillionjoy.ng` with a strong password. SMTP: `mail.trillionjoy.ng`, port 465, SSL.
+2. DirectAdmin > **DNS Management**: SPF and DKIM for `trillionjoy.ng` should exist (DKIM is switched on under E-Mail
+   Accounts / DKIM). Add a DMARC record if there is none (start with `v=DMARC1; p=none; rua=mailto:info@trillionjoy.ng`).
 
-## Step 4: private settings (on the server only)
-1. File Manager > your home folder (one level ABOVE `public_html`) > **+ Folder** `trillionjoy_private`, and inside it `logs`.
-2. Copy `server/config.example.php` from GitHub into `trillionjoy_private/config.php` and fill in:
-   database name, user and password; mailbox password; `ip_hash_key` and `staff_test_token`. Generate each of the
-   last two separately in Terminal with `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'`.
-   Leave `orders_mode` as `'off'`.
-3. Permissions: `config.php` = **600**, `trillionjoy_private` and `logs` = **700**. Never 777.
-4. Never paste these values into GitHub, chat or email.
+## Step 4: private settings (done, on the server only)
+1. `~/trillionjoy_private` and `~/trillionjoy_private/logs` (700), and `~/trillionjoy_private/config.php` (600) made from
+   `server/config.example.php`, with `orders_mode` `'off'`. The two random keys are generated on the server, never typed.
+2. The symlink: `ln -s /home/trillio5/trillionjoy_private /home/trillio5/domains/trillionjoy.ng/trillionjoy_private`
+3. The backend folder: `mkdir -m 700 /home/trillio5/domains/trillionjoy.ng/trillionjoy_app`
+4. Never paste these values into GitHub, chat or email. Never 777.
 
 ## Step 5: upload the order backend
-Recommended: cPanel > **FTP Accounts** > create a second FTP account whose Directory is `trillionjoy_app`
-(at the top of your home folder, NOT inside `public_html`). Then in GitHub > Settings > Secrets > Actions add
-`FTP_APP_DIR` = `./`, `FTP_APP_USERNAME`, `FTP_APP_PASSWORD`. The next deploy from `main` uploads `server/` there
-with PHPMailer installed.
-(If the main FTP account can see your whole home folder, set only `FTP_APP_DIR` = `trillionjoy_app/`, or the
-path relative to where that account starts, and leave the two others unset.)
+GitHub > Settings > Secrets and variables > Actions > secret `FTP_APP_DIR` = `trillionjoy_app/` (relative to where the
+deploy FTP account starts). Leave `FTP_APP_USERNAME` / `FTP_APP_PASSWORD` unset: the same account is used. The next deploy
+from `main` uploads `server/` there with PHPMailer installed (never `config.php`).
 
 ## Step 6: cron jobs
-cPanel > **Cron Jobs** > add (replace `PHP85` with the path from Step 1 and `USER` with your cPanel username):
+DirectAdmin > **Cron Jobs** > add:
 ```
-*/5 * * * *  PHP85 /home/USER/trillionjoy_app/bin/send-emails.php >/dev/null 2>&1
-17 3 * * *   PHP85 /home/USER/trillionjoy_app/bin/cleanup.php >/dev/null 2>&1
+*/5 * * * *  /opt/alt/php85/usr/bin/php /home/trillio5/domains/trillionjoy.ng/trillionjoy_app/bin/send-emails.php >/dev/null 2>&1
+17 3 * * *   /opt/alt/php85/usr/bin/php /home/trillio5/domains/trillionjoy.ng/trillionjoy_app/bin/cleanup.php >/dev/null 2>&1
 ```
-The first sends order emails and retries failures. The second applies the retention policy (Step 9).
+The first sends order emails and retries failures. The second applies the retention policy (see "Privacy notice and retention").
+Add them in DirectAdmin, not with `crontab -e`: DirectAdmin rewrites the crontab from its own list.
 
 ## Step 7: verify the real Go54 set-up (required)
 The GitHub tests prove the code on PHP 8.5. This step proves **Go54's** PHP 8.5, database, mailbox and cron. In Terminal:
 ```
-PHP85 ~/trillionjoy_app/bin/check-setup.php
+/opt/alt/php85/usr/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/check-setup.php
 ```
 It checks PHP version and extensions, PHPMailer version, that the config is outside `public_html` and not readable
-by others, the database connection, tables, privileges (warns if the user has more than it needs), a write test,
-the mailbox login (no email is sent) and that the cron job has run recently with PHP 8.5. It never prints passwords.
-Every line must say `ok` (warnings explained) before you continue.
+by others, the database connection, tables, privileges, a write test, the mailbox login (no email is sent) and that the
+cron job has run recently with PHP 8.5. It never prints passwords. Every line must say `ok` (warnings explained) before you
+continue. The retention warnings are expected until the retention periods are decided.
 
 ## Step 8: staff test, then go live
-1. In `config.php` set `orders_mode` to `'staff_test'`, and in `index.html` in GitHub change `"ordersApi":false` to
-   `"ordersApi":"staff"`. Customers still see WhatsApp/email only.
-2. On your phone and on a computer, open `https://trillionjoy.ng/checkout#staff-test`, enter the staff test token,
+1. `"ordersApi":"staff"` in `index.html` (deployed), and on the server:
+   `sed -i "s/'orders_mode' => 'off'/'orders_mode' => 'staff_test'/" ~/trillionjoy_private/config.php`
+   Customers still see WhatsApp/email only.
+2. Show the staff test token on your own screen only (never paste it anywhere else):
+   `grep staff_test_token ~/trillionjoy_private/config.php`
+3. On your phone and on a computer, open `https://trillionjoy.ng/checkout#staff-test`, enter the token,
    and place 2 or 3 test orders. Check that:
    - the confirmation shows a reference such as `TJ-261211-ABCDE`, marked TEST, and says it is not a payment receipt;
    - both emails arrive (customer and team), with `[TEST]` in the subject and not in spam;
    - the orders appear in phpMyAdmin (`orders`, `is_test` = 1), and the `orders_needing_attention` view is empty after 30 minutes.
    Then open `/checkout#staff-test-off` to leave test mode. If you are not going live straight away, set
    `"ordersApi"` back to `false` and `orders_mode` back to `'off'`.
-3. Remove the test orders: `PHP85 ~/trillionjoy_app/bin/cleanup.php --delete-test-orders`.
-4. Go live (needs your explicit approval): set `orders_mode` to `'live'` in `config.php`, and change `"ordersApi":"staff"` to
+4. Remove the test orders: `/opt/alt/php85/usr/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/cleanup.php --delete-test-orders`
+5. Go live (needs your explicit approval): set `orders_mode` to `'live'` in `config.php`, and change `"ordersApi":"staff"` to
    `"ordersApi":true` in `index.html` in GitHub (this deploys automatically).
 
 ## Turning it off (rollback)

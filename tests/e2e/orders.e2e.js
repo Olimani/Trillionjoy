@@ -37,14 +37,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function newPage(browser, opts = {}) {
   const ctx = await browser.newContext(opts.device ? { ...devices[opts.device] } : { viewport: { width: 1280, height: 900 } });
-  // online: true (default) = switch on; "staff" = staff test only; false = the shipped site, untouched (ordersApi:false).
+  // online: true (default) = switch on; "staff" = staff test only; false = switch off (ordersApi:false),
+  // forced here so the off-switch behaviour is tested whatever value the shipped pages carry.
   const sw = opts.online === undefined ? true : opts.online;
-  if (sw !== false) {
-    await ctx.addInitScript((value) => {
-      let v;
-      Object.defineProperty(window, "TJ_CONFIG", { configurable: true, get() { return v; }, set(x) { v = Object.assign({}, x, { ordersApi: value }); } });
-    }, sw);
-  }
+  await ctx.addInitScript((value) => {
+    let v;
+    Object.defineProperty(window, "TJ_CONFIG", { configurable: true, get() { return v; }, set(x) { v = Object.assign({}, x, { ordersApi: value }); } });
+  }, sw);
   await ctx.addInitScript((items) => {
     if (!sessionStorage.getItem("tj_seeded")) {
       localStorage.setItem("tj_cart_v1", JSON.stringify({ v: 1, items, updatedAt: Date.now() }));
@@ -286,7 +285,7 @@ async function toReview(page, v) {
       await ctx.close();
     }
 
-    /* 10a. Switch OFF (as shipped): #staff-test does nothing for anyone, and an old token is forgotten. */
+    /* 10a. Switch OFF (ordersApi false): #staff-test does nothing for anyone, and an old token is forgotten. */
     {
       resetDb();
       const { ctx, page } = await newPage(browser, { online: false });
@@ -295,7 +294,7 @@ async function toReview(page, v) {
       await page.goto(BASE + "/checkout#staff-test");
       await page.waitForSelector("[data-co-form]");
       await sleep(300);
-      check("switch off: shipped page has ordersApi false", await page.evaluate(() => window.TJ_CONFIG.ordersApi === false));
+      check("switch off: page has ordersApi false", await page.evaluate(() => window.TJ_CONFIG.ordersApi === false));
       check("switch off: no staff prompt", dialogs === 0);
       check("switch off: no staff banner", await page.locator(".tj-staff-banner").count() === 0);
       check("switch off: not online", await page.evaluate(() => window.TJCheckout.online === false && window.TJCheckout.staff === false));
