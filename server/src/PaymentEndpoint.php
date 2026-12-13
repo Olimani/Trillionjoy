@@ -6,7 +6,7 @@ namespace TJ;
 defined('TJ_APP') || exit;
 
 /**
- * POST /api/payments.php   {"action":"start"|"status", "reference":"TJ-…", "idempotency_key":"…"}
+ * POST /api/payments.php   {"action":"start"|"status", "reference":"TJ-…", "idempotency_key":"…"}  or  {"action":"available"}
  * POST /api/paystack-webhook.php   (Paystack's server calls this; signed with the secret key)
  *
  * Never throws; every outcome is a Response. The browser never sends an amount: the amount is the
@@ -133,6 +133,10 @@ final class PaymentEndpoint
             return Response::error(400, 'unexpected_field');
         }
         $action = $in['action'] ?? null;
+        if ($action === 'available' && count($in) === 1) {
+            // Lets the checkout word its "Place order" text correctly. Reveals nothing about any order.
+            return new Response(200, ['ok' => true, 'test' => PaymentService::eligible($this->config, true), 'live' => PaymentService::eligible($this->config, false)]);
+        }
         $ref = $in['reference'] ?? null;
         $key = $in['idempotency_key'] ?? null;
         if (!in_array($action, ['start', 'status'], true) || !is_string($ref) || !is_string($key)) {

@@ -126,6 +126,10 @@ async function toReview(page, v) {
       check("on: fallback enabled after confirm", await page.locator("[data-fallback] [data-send='wa']").isEnabled());
       check("on: fallback reference uses TJW-", (await page.evaluate(() => window.TJCheckout.buildOrder().reference)).startsWith("TJW-"));
       check("on: privacy link", (await page.getAttribute(".tj-privacy--place a", "href")) === "/privacy");
+      check("on: real order, test key: review promises no online payment", (await page.textContent("[data-place-pay]")).includes("send you payment details"));
+      const priv = await page.context().request.get(BASE + "/privacy/");
+      const privText = await priv.text();
+      check("privacy page published", priv.status() === 200 && privText.includes("Mani Pictures Production Ltd") && privText.includes("RC 7081645") && !privText.includes("TO CONFIRM") && !privText.includes("noindex"));
       const [resp] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/orders.php")), page.click("[data-place-order]")]);
       check("on: 201", resp.status() === 201, resp.status());
       await page.waitForSelector("[data-confirmation]");
@@ -374,6 +378,9 @@ async function toReview(page, v) {
       await page.goto(BASE + "/checkout#staff-test");
       await page.waitForSelector(".tj-staff-banner");
       await fillDetails(page);
+      await page.waitForFunction(() => (document.querySelector("[data-place-pay]") || {}).textContent.includes("pay for your hampers securely"), null, { timeout: 5000 }).catch(() => {});
+      check("pay: review says online payment is possible", (await page.textContent("[data-place-pay]")).includes("pay for your hampers securely"));
+      check("pay: WhatsApp/email are secondary buttons", await page.locator("[data-fallback] .tj-btn-alt").count() === 2 && await page.locator("[data-fallback] .btn-red").count() === 0);
       await page.check("[data-co-confirm]");
       await sleep(1100);
       const [resp] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/orders.php")), page.click("[data-place-order]")]);

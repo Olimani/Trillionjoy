@@ -1,0 +1,14 @@
+/* Privacy notice (/privacy). Uses the site's colours and the page shell from cart.css. */
+.tj-legal{max-width:52rem}
+.tj-legal__updated{margin-top:1.25rem;font-size:13px;color:rgb(23 23 23/.6)}
+.tj-legal h2{margin-top:2.5rem;font-family:var(--font-serif),Georgia,serif;font-size:1.75rem;line-height:1.2;color:var(--tj-forest);font-weight:500}
+.tj-legal p,.tj-legal li{font-size:15px;line-height:1.7;color:rgb(23 23 23/.85)}
+.tj-legal p{margin-top:.9rem}
+.tj-legal ul{margin-top:.8rem;padding-left:1.25rem;list-style:disc}
+.tj-legal li+li{margin-top:.45rem}
+.tj-legal a{color:var(--tj-forest);text-decoration:underline}
+.tj-legal__table{margin-top:1rem;overflow-x:auto;background:#fff;border:1px solid rgb(23 61 48/.12);border-radius:16px}
+.tj-legal table{width:100%;min-width:40rem;border-collapse:collapse;font-size:14px;line-height:1.5}
+.tj-legal th,.tj-legal td{padding:.75rem .9rem;text-align:left;vertical-align:top;border-bottom:1px solid rgb(23 61 48/.08)}
+.tj-legal th{font-weight:600;color:var(--tj-forest);background:var(--tj-cream)}
+.tj-legal tr:last-child td{border-bottom:0}

@@ -147,6 +147,14 @@
 .tj-fallback{margin-top:1.4rem;padding-top:1.1rem;border-top:1px solid rgb(23 61 48/.12)}
 .tj-fallback[hidden]{display:none}
 .tj-fallback__title{font-size:13px;font-weight:600;color:var(--tj-forest);text-align:center}
+.tj-fallback{border-top:0;padding-top:0}
+.tj-fallback__or{display:flex;align-items:center;gap:.8rem;margin-bottom:.9rem;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:rgb(23 23 23/.45)}
+.tj-fallback__or::before,.tj-fallback__or::after{content:"";flex:1;height:1px;background:rgb(23 61 48/.15)}
+.tj-fallback__text{margin:.3rem auto 0;max-width:30rem;font-size:12.5px;line-height:1.55;color:rgb(23 23 23/.6);text-align:center}
+.tj-btn-alt{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:42px;padding:.6rem 1.2rem;border-radius:9999px;background:#fff;color:var(--tj-forest);box-shadow:inset 0 0 0 1px rgb(23 61 48/.35);font-size:12.5px;font-weight:600;transition:background-color .2s,box-shadow .2s}
+.tj-btn-alt:hover:not([disabled]){background:rgb(23 61 48/.06);box-shadow:inset 0 0 0 1px rgb(23 61 48/.6)}
+.tj-btn-alt svg{width:16px;height:16px}
+.tj-place-btn{min-height:56px;font-size:12.5px;box-shadow:0 8px 20px -10px rgb(181 31 39/.7)}
 .tj-fallback .tj-rv-send__row{margin-top:.7rem}
 .tj-place-error{margin-top:1rem;padding:1rem 1.1rem;border-radius:14px;background:#fff;border:1px solid var(--tj-burgundy);font-size:13.5px;line-height:1.55;outline:none}
 .tj-place-error[hidden]{display:none}

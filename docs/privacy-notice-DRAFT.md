@@ -1,3 +1,5 @@
+> **SUPERSEDED (13 Dec 2026):** the published notice is `docs/privacy.html` (live at /privacy). Kept for history only.
+
 # DRAFT: TRILLION JOY Privacy Notice
 
 > **NOT PUBLISHED. DRAFT FOR REVIEW.** This file is not uploaded to the website (`docs/` is excluded from the deploy).

@@ -327,27 +327,47 @@
   }
 
   function fallbackButtonsHTML() {
-    return (CONFIG.whatsapp ? '<button type="button" class="btn-red tj-btn-block" data-send="wa" disabled>' + ICON.wa + ' Send order on WhatsApp</button>' : "") +
-      (CONFIG.email ? '<button type="button" class="btn-green tj-btn-block" data-send="mail" disabled>' + ICON.mail + ' Send order by email</button>' : "");
+    return (CONFIG.whatsapp ? '<button type="button" class="tj-btn-alt tj-btn-block" data-send="wa" disabled>' + ICON.wa + ' Send on WhatsApp</button>' : "") +
+      (CONFIG.email ? '<button type="button" class="tj-btn-alt tj-btn-block" data-send="mail" disabled>' + ICON.mail + ' Send by email</button>' : "");
   }
 
-  /* Online ordering: "Place order", with WhatsApp / email kept as fallback options. */
+  /* Online ordering: "Place order" is the main action. WhatsApp / email stay available as a clearly secondary choice. */
+  var PLACE_TEXT = {
+    team: "Your order is saved and goes straight to our team. They will confirm it and send you payment details for your hampers.",
+    pay: "Your order is saved and goes straight to our team. On the next screen you can pay for your hampers securely by card, bank transfer or USSD (via Paystack), or pay later when our team contacts you."
+  };
   function placeSectionHTML() {
     return '<section class="tj-rv-send" data-place-section>' +
       '<label class="tj-check"><input type="checkbox" data-co-confirm/><span>I confirm that my details and hamper selection are correct.</span></label>' +
       '<h3 class="tj-rv-send__title">Place your order</h3>' +
-      '<p class="tj-rv-send__text">Your order goes straight to our team. <strong>No payment is taken on this website.</strong> Our team will contact you with payment details for your hampers. The delivery charge is confirmed and paid separately.</p>' +
+      '<p class="tj-rv-send__text"><span data-place-pay>' + esc(payOnline === true ? PLACE_TEXT.pay : PLACE_TEXT.team) + '</span> The delivery charge is confirmed and paid separately.</p>' +
       '<div class="tj-place-error" data-place-error hidden role="alert" tabindex="-1"></div>' +
-      '<div class="tj-rv-send__row tj-rv-send__row--one"><button type="button" class="btn-red tj-btn-block" data-place-order disabled><span data-place-label>Place order</span></button></div>' +
+      '<div class="tj-rv-send__row tj-rv-send__row--one"><button type="button" class="btn-red tj-btn-block tj-place-btn" data-place-order disabled><span data-place-label>Place order</span></button></div>' +
       '<p class="tj-rv-send__need" data-send-need>Tick the box above to place your order.</p>' +
       '<p class="tj-privacy tj-privacy--place">By placing your order you agree that Trillion Joy may use your details to process and deliver it. See our <a href="' + CONFIG.privacyUrl + '">Privacy Notice</a>.</p>' +
       '<div class="tj-fallback" data-fallback>' +
-        '<p class="tj-fallback__title">Prefer to order on WhatsApp or by email?</p>' +
+        '<p class="tj-fallback__or"><span>or</span></p>' +
+        '<p class="tj-fallback__title">Prefer to chat with us?</p>' +
+        '<p class="tj-fallback__text">Send these order details to our team instead. This opens WhatsApp or your email app with the order filled in; it is not placed on this website until our team replies.</p>' +
         '<div class="tj-rv-send__row">' + fallbackButtonsHTML() + '</div>' +
       '</div>' +
       '<div class="tj-rv-sent" data-sent hidden role="status" tabindex="-1"></div>' +
       '<button type="button" class="tj-text-btn tj-rv-back" data-edit-details="name">&larr; Back to your details</button>' +
     '</section>';
+  }
+
+  // Whether this kind of order (staff test, or real) can be paid online right now. Asked once; the server decides.
+  var payOnline = null;
+  function checkPayOnline() {
+    if (payOnline !== null || !ONLINE) return;
+    payOnline = false;
+    fetch(CONFIG.paymentsEndpoint || "/api/payments.php", { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ action: "available" }), credentials: "same-origin", cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        payOnline = !!(d && d.ok && (STAFF ? d.test : d.live));
+        var el = mainEl.querySelector("[data-place-pay]"); if (el) el.textContent = payOnline ? PLACE_TEXT.pay : PLACE_TEXT.team;
+      }, function () {});
   }
 
   /* Order confirmation. It says "paid" only after our server confirmed the payment with Paystack. */
@@ -450,6 +470,7 @@
     } else {
       if (state.step === "review" && Object.keys(validateAll(values())).length) state.step = "details";
       stepsEl.innerHTML = stepsHTML(state.step);
+      if (state.step === "review") checkPayOnline();
       grid.classList.toggle("is-review", state.step === "review"); // phones: the review already shows the summary
       sumEl.hidden = false;
       sumEl.innerHTML = summaryHTML();

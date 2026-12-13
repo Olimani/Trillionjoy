@@ -174,8 +174,13 @@ continue. The retention warnings are expected until the retention periods are de
    Then open `/checkout#staff-test-off` to leave test mode. If you are not going live straight away, set
    `"ordersApi"` back to `false` and `orders_mode` back to `'off'`.
 4. Remove the test orders: `/usr/local/php85/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/cleanup.php --delete-test-orders`
-5. Go live (needs your explicit approval): set `orders_mode` to `'live'` in `config.php`, and change `"ordersApi":"staff"` to
-   `"ordersApi":true` in `index.html` in GitHub (this deploys automatically).
+5. Go live (approved 13 Dec 2026), in this order:
+   1. Remove the staff test orders (step 4).
+   2. On the server: `/usr/local/php85/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/go-live.php live`
+      (type `LIVE` to confirm). It sets `orders_mode` to `'live'` and the retention periods published at `/privacy`:
+      order records 72 months, customer contact and delivery details 24 months.
+   3. In GitHub, `"ordersApi":true` in `index.html` (this deploys automatically). Customers now see **Place order**.
+   4. Back to staff testing or off at any time: `go-live.php staff` or `go-live.php off`.
 
 ## Online payment with Paystack (hamper amount only)
 Customers can pay the **hamper subtotal** on Paystack's own payment page right after placing an order. The delivery charge
@@ -204,12 +209,17 @@ ever pays for staff test orders; a **live** key only for real orders while `orde
 phpMyAdmin > `payments_needing_attention`: a payment whose confirmed amount did not match the order (never marked paid),
 or an order paid twice (refund the extra payment in the Paystack dashboard). `check-setup.php` also reports these.
 
-### Live payments (needs your explicit approval, after going live with orders)
-Not done by any script here on purpose. When approved: the **live** secret key and the live webhook URL (same address)
-are set in Paystack's Live Mode, and `payments.mode` becomes `'live'` in `config.php`.
+### Live payments (real money)
+Only once Paystack has activated the business for live payments:
+1. Paystack Dashboard, switched to **Live Mode** > Settings > API Keys & Webhooks: set the **Live** webhook URL to
+   `https://trillionjoy.ng/api/paystack-webhook.php`.
+2. On the server (hidden prompt for the `sk_live_` key, then type `LIVE`):
+   `/usr/local/php85/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/set-payments.php live`
+3. Real orders then show **Pay now**. Staff test orders can no longer be paid (a test key cannot pay for real orders,
+   and a live key never pays for test orders). Back to test keys: `set-payments.php test`; payments off: `set-payments.php off`.
 
 ## Turning it off (rollback)
-Fastest: set `orders_mode` to `'off'` in `config.php`. Effective immediately; the checkout falls back to WhatsApp/email.
+Fastest: `/usr/local/php85/bin/php ~/domains/trillionjoy.ng/trillionjoy_app/bin/go-live.php off` (sets `orders_mode` to `'off'`). Effective immediately; the checkout falls back to WhatsApp/email.
 Orders already saved stay in the database. To also hide the online button, set `"ordersApi":false` in `index.html`.
 
 ## Daily checks
@@ -224,8 +234,8 @@ accepts a message and PHP stops (crash, timeout, server restart) before recordin
 again on the next try. Such cases are marked `outcome_unknown` in `email_outbox`. The order itself is never duplicated.
 
 ## Privacy notice and retention
-A draft privacy notice is in `docs/privacy-notice-DRAFT.md`. It is **not** published. Before going live:
-confirm the company details marked TO CONFIRM, decide the retention periods, then publish it at `/privacy`
-and set `order_record_months` and `personal_data_months` in `config.php`. While those are empty, cleanup deletes nothing
-except short-lived technical data (rate-limit counters after 48 hours, IP hashes after 30 days, logs after 30 days,
-test orders after 30 days).
+The privacy notice is published at `/privacy` (source: `docs/privacy.html`, built into the site by `make-pages.py`).
+Retention: order and payment records 72 months; customer contact and delivery details erased 24 months after the order
+date once the order is marked delivered or cancelled (mark orders `delivered` in phpMyAdmin so this can happen).
+Short-lived technical data: rate-limit counters 48 hours, IP hashes 30 days, logs 30 days, test orders 30 days.
+If the periods change, change them in both `config.php` and `docs/privacy.html`.

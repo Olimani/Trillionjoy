@@ -148,6 +148,16 @@ final class PaymentTest extends IntegrationTestCase
         self::assertSame(0, (int) $this->db()->query("SELECT COUNT(*) FROM payments WHERE order_id = {$o['id']}")->fetchColumn());
     }
 
+    public function testAvailabilityForTheCheckoutText(): void
+    {
+        $ask = fn (?Config $c) => $this->ep($c)->handle(self::request(['action' => 'available']));
+        $r = $ask(null);
+        self::assertSame(200, $r->status);
+        self::assertSame(['ok' => true, 'test' => true, 'live' => false], $r->data);
+        self::assertSame(503, $ask(TestConfig::make())->status, 'payments off');
+        self::assertSame(400, $this->ep()->handle(self::request(['action' => 'available', 'reference' => 'x']))->status);
+    }
+
     public function testConfigRejectsWrongKeys(): void
     {
         self::assertFalse(self::cfg(['payments' => ['paystack_secret_key' => 'sk_live_0123456789abcdefghijABCDEFGHIJ']])->isValid(), 'live key in test mode');
