@@ -205,8 +205,8 @@
   function mailLink() {
     var b = ["Hello Trillion Joy,", "", "I want to place an order for:", ""]
       .concat(orderLines(), ["", "Subtotal: " + naira(Cart.subtotal()), "",
-        "I confirm that I have read and understood the package details, including all the items and inclusions, as outlined in your brochure.",
-        "Kindly provide the next steps to complete my order.", "",
+        "I have read what is in the hamper.",
+        "Please tell me the next steps.", "",
         "My name is: ", "My phone number is: ", "My delivery address is: ", "",
         "Thank you. I look forward to hearing from you."]).join("\r\n");
     return "mailto:" + CONFIG.email + "?subject=" + encodeURIComponent("Order: " + Cart.count() + " hamper" + (Cart.count() === 1 ? "" : "s") + " (" + naira(Cart.subtotal()) + ")") + "&body=" + encodeURIComponent(b);
@@ -249,7 +249,7 @@
     return '<div class="tj-empty">' +
       '<span class="tj-empty__icon">' + ICON.bagLarge + '</span>' +
       '<p class="tj-empty__title">Your cart is empty</p>' +
-      '<p class="tj-empty__text">Discover our three tiers of luxury hampers, each beautifully curated for gifting.</p>' +
+      '<p class="tj-empty__text">See our three gift hampers, each packed with care.</p>' +
       '<a href="' + CONFIG.shopUrl + '" class="btn-red tj-empty__btn"' + (inDrawer ? " data-cart-continue" : "") + '>Continue shopping</a>' +
     '</div>';
   }
@@ -383,7 +383,7 @@
     foot.hidden = false;
     foot.innerHTML =
       '<div class="tj-sum-row"><span>Subtotal <small>(' + countLabel(n) + ')</small></span><strong>' + naira(Cart.subtotal()) + '</strong></div>' +
-      '<p class="tj-note">Subtotal covers the hampers only. Delivery charges are confirmed separately by our team. No payment is taken on this website.</p>' +
+      '<p class="tj-note">This is for the hampers only. Our team will confirm the delivery cost. You can pay online at checkout, or pay later.</p>' +
       '<a href="' + CONFIG.checkoutUrl + '" class="btn-gold tj-btn-block tj-btn-gold" data-checkout-link>Proceed to checkout</a>' +
       '<div class="tj-drawer__links"><a href="' + CONFIG.cartUrl + '" class="tj-text-btn">View cart</a><button type="button" class="tj-text-btn" data-cart-close>Continue shopping</button></div>';
   }
@@ -456,7 +456,7 @@
         '<div class="tj-summary__muted"><dt>Delivery</dt><dd>Confirmed with our team</dd></div>' +
       '</dl>' +
       '<div class="tj-sum-row tj-sum-row--lg"><span>Subtotal <small>(' + countLabel(n) + ')</small></span><strong>' + naira(Cart.subtotal()) + '</strong></div>' +
-      '<p class="tj-summary__hint">Hampers only. Delivery charges are confirmed separately.</p>' +
+      '<p class="tj-summary__hint">Hampers only. Delivery is extra.</p>' +
       '<div class="tj-summary__actions">' +
         '<a href="' + CONFIG.checkoutUrl + '" class="btn-red tj-btn-block" data-checkout-link>Proceed to checkout</a>' +
       '</div>' +
@@ -464,7 +464,7 @@
         (CONFIG.whatsapp ? '<a href="' + esc(waLink()) + '" target="_blank" rel="noopener noreferrer" class="tj-quick__btn" data-quick-wa>' + ICON.wa + ' WhatsApp</a>' : '') +
         (CONFIG.email ? '<a href="' + esc(mailLink()) + '" class="tj-quick__btn" data-quick-mail>' + ICON.mail + ' Email</a>' : '') +
       '</div></div>' : '') +
-      '<p class="tj-note">No payment is taken on this website. Our team confirms availability, delivery and payment with you directly.</p>';
+      '<p class="tj-note">Pay online at checkout, or pay later. Our team will confirm delivery with you.</p>';
   }
 
   /* ---------- add to cart buttons ---------- */

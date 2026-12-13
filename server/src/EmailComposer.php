@@ -88,8 +88,8 @@ final class EmailComposer
         $block = $this->itemBlock($items, $sub);
         $instructions = $o['delivery_instructions'] !== null && $o['delivery_instructions'] !== '' ? (string) $o['delivery_instructions'] : null;
         $payLine = PaymentService::eligible($this->config, $test)
-            ? 'Not yet paid. You can pay for your hampers securely online (by Paystack) from the order confirmation page, or our team will contact you with payment details.'
-            : 'Not yet paid. Our team will contact you with payment details for your hampers.';
+            ? 'Not yet paid. If you did not pay on the website, our team will tell you how to pay.'
+            : 'Not yet paid. Our team will tell you how to pay.';
 
         $text = ($test ? "[TEST ORDER - not a real order]\n\n" : '')
             . self::BRAND . "\n\n"
@@ -100,13 +100,13 @@ final class EmailComposer
             . "ORDER STATUS\n"
             . "Order: Received\n"
             . 'Hamper payment: ' . $payLine . "\n"
-            . "Delivery charge: To be confirmed. It is not included in the amount below and is paid separately.\n\n"
+            . "Delivery charge: To be confirmed. It is extra and paid separately.\n\n"
             . "HAMPERS\n" . $block['text']
             . 'Hamper subtotal (amount due for hampers): ' . Money::naira($sub) . "\n\n"
             . "DELIVERY ADDRESS\n" . $o['delivery_address'] . "\n" . $o['delivery_city_lga'] . ', ' . $o['delivery_state'] . "\n"
             . ($instructions !== null ? 'Instructions: ' . $instructions . "\n" : '')
             . "\n" . self::DELIVERY_MESSAGE_1 . "\n" . self::DELIVERY_MESSAGE_2 . "\n\n"
-            . "Questions? Reply to this email and quote your order reference $ref.\n"
+            . "Questions? Reply to this email and include your order number, $ref.\n"
             . 'Order placed: ' . self::lagosTime((string) $o['created_at']) . "\n";
 
         $html = ($test ? '<p style="background:#fff3cd;padding:8px;border-radius:4px;font-weight:bold">TEST ORDER &ndash; not a real order</p>' : '')
@@ -118,14 +118,14 @@ final class EmailComposer
             . '<table role="presentation" style="width:100%;border-collapse:collapse;font-size:15px">'
             . '<tr><td style="padding:4px 0;width:40%">Order</td><td style="padding:4px 0"><strong>Received</strong></td></tr>'
             . '<tr><td style="padding:4px 0">Hamper payment</td><td style="padding:4px 0"><strong>Not yet paid.</strong> ' . self::e(substr($payLine, strlen('Not yet paid. '))) . '</td></tr>'
-            . '<tr><td style="padding:4px 0">Delivery charge</td><td style="padding:4px 0"><strong>To be confirmed.</strong> It is not included in the amount below and is paid separately.</td></tr>'
+            . '<tr><td style="padding:4px 0">Delivery charge</td><td style="padding:4px 0"><strong>To be confirmed.</strong> It is extra and paid separately.</td></tr>'
             . '</table>'
             . '<h2 style="font-size:16px;margin:20px 0 8px">Hampers</h2>' . $block['html']
             . '<h2 style="font-size:16px;margin:20px 0 8px">Delivery address</h2>'
             . '<p style="margin:0">' . self::e((string) $o['delivery_address']) . '<br>' . self::e((string) $o['delivery_city_lga']) . ', ' . self::e((string) $o['delivery_state']) . '</p>'
             . ($instructions !== null ? '<p style="margin:8px 0 0">Instructions: ' . nl2br(self::e($instructions)) . '</p>' : '')
             . '<p style="margin:20px 0 0">' . self::e(self::DELIVERY_MESSAGE_1) . '<br>' . self::e(self::DELIVERY_MESSAGE_2) . '</p>'
-            . '<p style="font-size:13px;color:#666;margin:20px 0 0">Questions? Reply to this email and quote your order reference ' . self::e($ref) . '.<br>Order placed: ' . self::e(self::lagosTime((string) $o['created_at'])) . '</p>';
+            . '<p style="font-size:13px;color:#666;margin:20px 0 0">Questions? Reply to this email and include your order number, ' . self::e($ref) . '.<br>Order placed: ' . self::e(self::lagosTime((string) $o['created_at'])) . '</p>';
 
         return new EmailMessage(
             [(string) $o['customer_email']],
@@ -207,7 +207,7 @@ final class EmailComposer
         $test = (bool) $o['is_test'];
         $block = $this->itemBlock($items, $sub);
         $paid = Money::naira($sub);
-        $deliveryLine = 'Delivery charge: To be confirmed. It was not included in this payment; our team will contact you with the delivery charge.';
+        $deliveryLine = 'Delivery charge: To be confirmed. It was not part of this payment. Our team will tell you the cost.';
 
         $text = ($test ? "[TEST PAYMENT - Paystack test mode, no real money was taken]\n\n" : '')
             . self::BRAND . "\n\n"
@@ -219,7 +219,7 @@ final class EmailComposer
             . "HAMPERS\n" . $block['text']
             . "Amount paid for hampers: $paid\n\n"
             . self::DELIVERY_MESSAGE_1 . "\n" . self::DELIVERY_MESSAGE_2 . "\n\n"
-            . "Questions? Reply to this email and quote your order reference $ref.\n";
+            . "Questions? Reply to this email and include your order number, $ref.\n";
 
         $html = ($test ? '<p style="background:#fff3cd;padding:8px;border-radius:4px;font-weight:bold">TEST PAYMENT &ndash; Paystack test mode, no real money was taken</p>' : '')
             . '<h1 style="font-size:20px;margin:0 0 4px;color:#173D30">Payment received</h1>'
@@ -228,11 +228,11 @@ final class EmailComposer
             . '<p>We have received your payment of <strong>' . self::e($paid) . '</strong> for the hampers in this order. Thank you.</p>'
             . '<table role="presentation" style="width:100%;border-collapse:collapse;font-size:15px">'
             . '<tr><td style="padding:4px 0;width:40%">Hamper payment</td><td style="padding:4px 0"><strong>Paid</strong> (' . self::e($paid) . ')</td></tr>'
-            . '<tr><td style="padding:4px 0">Delivery charge</td><td style="padding:4px 0"><strong>To be confirmed.</strong> It was not included in this payment; our team will contact you with the delivery charge.</td></tr>'
+            . '<tr><td style="padding:4px 0">Delivery charge</td><td style="padding:4px 0"><strong>To be confirmed.</strong> It was not part of this payment. Our team will tell you the cost.</td></tr>'
             . '</table>'
             . '<h2 style="font-size:16px;margin:20px 0 8px">Hampers</h2>' . str_replace('Hamper subtotal (amount due for hampers)', 'Amount paid for hampers', $block['html'])
             . '<p style="margin:20px 0 0">' . self::e(self::DELIVERY_MESSAGE_1) . '<br>' . self::e(self::DELIVERY_MESSAGE_2) . '</p>'
-            . '<p style="font-size:13px;color:#666;margin:20px 0 0">Questions? Reply to this email and quote your order reference ' . self::e($ref) . '.</p>';
+            . '<p style="font-size:13px;color:#666;margin:20px 0 0">Questions? Reply to this email and include your order number, ' . self::e($ref) . '.</p>';
 
         return new EmailMessage(
             [(string) $o['customer_email']],

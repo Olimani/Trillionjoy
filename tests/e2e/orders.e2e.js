@@ -121,12 +121,12 @@ async function toReview(page, v) {
       resetDb();
       const { ctx, page } = await newPage(browser, { items: [{ id: "opulence", qty: 2 }, { id: "essentials", qty: 1 }] });
       await toReview(page, { name: "Adébáyọ̀ O’Brien", notes: "Call on arrival" });
-      check("on: Place order shown", await page.locator("[data-place-order]").isVisible());
+      check("on: Place order shown", await page.locator('[data-place-order="main"]').isVisible());
       check("on: fallback WhatsApp/email kept", await page.locator("[data-fallback] [data-send]").count() === 2);
       check("on: fallback enabled after confirm", await page.locator("[data-fallback] [data-send='wa']").isEnabled());
       check("on: fallback reference uses TJW-", (await page.evaluate(() => window.TJCheckout.buildOrder().reference)).startsWith("TJW-"));
       check("on: privacy link", (await page.getAttribute(".tj-privacy--place a", "href")) === "/privacy");
-      check("on: real order, test key: review promises no online payment", (await page.textContent("[data-place-pay]")).includes("send you payment details"));
+      check("on: real order, test key: review promises no online payment", (await page.textContent("[data-place-pay]")).includes("tell you how to pay"));
       const priv = await page.context().request.get(BASE + "/privacy/");
       const privText = await priv.text();
       check("privacy page published", priv.status() === 200 && privText.includes("Mani Pictures Production Ltd") && privText.includes("RC 7081645") && !privText.includes("TO CONFIRM") && !privText.includes("noindex"));
@@ -196,8 +196,8 @@ async function toReview(page, v) {
       await page.click("[data-place-order]");
       await page.waitForSelector("[data-place-error]:not([hidden])");
       const err = await page.textContent("[data-place-error]");
-      check("network: message", err.includes("couldn't reach"));
-      check("network: maybe-received note", err.includes("you do not need to send it again"));
+      check("network: message", err.includes("couldn't connect"));
+      check("network: maybe-received note", err.includes("You don't need to send it again"));
       check("network: fallback buttons promoted", await page.locator("[data-place-error] [data-send]").count() === 2);
       check("network: fallback buttons usable", await page.locator("[data-place-error] [data-send='wa']").isEnabled());
       check("network: no order yet", sql("SELECT COUNT(*) FROM orders") === "0");
@@ -251,7 +251,7 @@ async function toReview(page, v) {
         await page.waitForSelector("[data-place-error]:not([hidden])");
         const t = await page.textContent("[data-place-error]");
         if (expect === "reload") check(label + ": reload button", await page.locator("[data-place-error] [data-reload]").count() === 1);
-        if (expect === "unavailable") check(label + ": fallback offered, no retry", t.includes("isn't available") && await page.locator("[data-place-error] [data-send]").count() === 2 && await page.locator("[data-place-error] [data-place-order]").count() === 0);
+        if (expect === "unavailable") check(label + ": fallback offered, no retry", t.includes("can't order online") && await page.locator("[data-place-error] [data-send]").count() === 2 && await page.locator("[data-place-error] [data-place-order]").count() === 0);
         if (expect === "rate") check(label + ": wait message + fallback", t.includes("wait a few minutes") && await page.locator("[data-place-error] [data-send]").count() === 2);
         if (expect === "server") check(label + ": retry + fallback", await page.locator("[data-place-error] [data-place-order]").count() === 1 && await page.locator("[data-place-error] [data-send]").count() === 2);
         check(label + ": cart kept", JSON.parse(await page.evaluate(() => localStorage.getItem("tj_cart_v1"))).items.length === 1);
@@ -355,7 +355,7 @@ async function toReview(page, v) {
       check("staff: banner shown", (await page.textContent(".tj-staff-banner")).includes("Staff test mode"));
       await fillDetails(page);
       await page.check("[data-co-confirm]");
-      await page.click("[data-place-order]");
+      await page.waitForSelector('[data-place-order="later"]:not([hidden])', { state: "attached" }); await page.click('[data-place-later-wrap]:not([hidden]) [data-place-order="later"]');
       await page.waitForSelector("[data-confirmation]");
       check("staff: confirmation marked as test", (await page.textContent("[data-confirmation]")).includes("STAFF TEST ORDER"));
       check("staff: saved with is_test=1", sql("SELECT is_test FROM orders") === "1");
@@ -378,12 +378,14 @@ async function toReview(page, v) {
       await page.goto(BASE + "/checkout#staff-test");
       await page.waitForSelector(".tj-staff-banner");
       await fillDetails(page);
-      await page.waitForFunction(() => (document.querySelector("[data-place-pay]") || {}).textContent.includes("pay for your hampers securely"), null, { timeout: 5000 }).catch(() => {});
-      check("pay: review says online payment is possible", (await page.textContent("[data-place-pay]")).includes("pay for your hampers securely"));
+      await page.waitForFunction(() => (document.querySelector("[data-place-pay]") || {}).textContent.includes("take you to Paystack"), null, { timeout: 5000 }).catch(() => {});
+      check("pay: review says online payment is possible", (await page.textContent("[data-place-pay]")).includes("take you to Paystack"));
       check("pay: WhatsApp/email are secondary buttons", await page.locator("[data-fallback] .tj-btn-alt").count() === 2 && await page.locator("[data-fallback] .btn-red").count() === 0);
+      check("pay: main button pays in one step", (await page.textContent('[data-place-order="main"]')).trim() === "Pay ₦400,000 now");
+      check("pay: pay-later option shown", await page.locator('[data-place-order="later"]').isVisible());
       await page.check("[data-co-confirm]");
       await sleep(1100);
-      const [resp] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/orders.php")), page.click("[data-place-order]")]);
+      const [resp] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/orders.php")), page.click('[data-place-order="later"]')]);
       check("pay: order 201 says payment available", resp.status() === 201 && (await resp.json()).payment_available === true);
       await page.waitForSelector("[data-confirmation]");
       const ref = (await page.textContent("[data-conf-ref]")).trim();
@@ -396,7 +398,7 @@ async function toReview(page, v) {
       check("pay: fake Paystack page shows the saved amount", (await page.textContent("[data-fake-amount]")).trim() === "₦400,000");
       await Promise.all([page.waitForURL(BASE + "/checkout/**"), page.click("[data-fake-cancel]")]);
       await page.waitForSelector("[data-pay-msg]:not([hidden])");
-      check("pay: cancelled → not paid message", (await page.textContent("[data-pay-msg]")).includes("We have not received confirmation of a payment yet"));
+      check("pay: cancelled → not paid message", (await page.textContent("[data-pay-msg]")).includes("We have not got your payment yet"));
       check("pay: return address cleaned", !page.url().includes("reference="), page.url());
       check("pay: cancelled → DB unpaid", sql(`SELECT hamper_payment_status FROM orders WHERE reference='${ref}'`) === "unpaid");
 
@@ -412,7 +414,7 @@ async function toReview(page, v) {
       await page.waitForSelector("[data-paid-notice]");
       const text = await page.textContent("[data-confirmation]");
       check("pay: heading Payment received", (await page.textContent("[data-confirmation] h2")).trim() === "Payment received");
-      check("pay: paid wording", text.includes("Paid.") && text.includes("₦400,000") && text.includes("delivery charge is not included"));
+      check("pay: paid wording", text.includes("Paid.") && text.includes("₦400,000") && text.includes("Delivery is extra"));
       check("pay: no Pay button once paid", await page.locator("[data-pay]").count() === 0);
       const st = await fake("/_state");
       check("pay: webhook accepted by the server", st[payRef] && st[payRef].webhook_status === 200, st[payRef] && st[payRef].webhook_status);
@@ -431,7 +433,7 @@ async function toReview(page, v) {
       await ctx.close();
     }
 
-    /* 11b. Paying the wrong amount on the payment page never marks the order paid. */
+    /* 11b. One-click "Pay now"; paying the wrong amount on the payment page never marks the order paid. */
     {
       resetDb();
       const { ctx, page } = await newPage(browser, { online: "staff" });
@@ -441,9 +443,10 @@ async function toReview(page, v) {
       await fillDetails(page);
       await page.check("[data-co-confirm]");
       await sleep(1100);
-      await page.click("[data-place-order]");
-      await page.waitForSelector("[data-pay]");
-      await Promise.all([page.waitForURL(FAKE_PAYSTACK + "/pay/**"), page.click("[data-pay]")]);
+      await page.waitForFunction(() => /Pay ₦/.test(document.querySelector('[data-place-order="main"]').textContent), null, { timeout: 5000 });
+      // One click: the order is saved, then the browser goes straight to the payment page.
+      await Promise.all([page.waitForURL(FAKE_PAYSTACK + "/pay/**"), page.click('[data-place-order="main"]')]);
+      check("one click: order saved before paying", sql("SELECT COUNT(*) FROM orders") === "1");
       await Promise.all([page.waitForURL(BASE + "/checkout/**"), page.click("[data-fake-pay-wrong]")]);
       await page.waitForSelector("[data-pay-msg]:not([hidden])");
       check("wrong amount: not paid on screen", (await page.textContent("[data-confirmation] h2")).trim() === "Order received");

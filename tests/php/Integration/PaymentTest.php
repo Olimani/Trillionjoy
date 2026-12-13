@@ -365,7 +365,7 @@ final class PaymentTest extends IntegrationTestCase
         self::assertNotNull($team);
         self::assertSame(['team@trillionjoy.ng'], $team->to);
         $confirm = $bySubject['[TEST] Order received: ' . $o['ref'] . ' (payment pending)'];
-        self::assertStringContainsString('pay for your hampers securely online', $confirm->text);
+        self::assertStringContainsString('If you did not pay on the website', $confirm->text);
     }
 
     public function testRetentionDeletesPaymentsWithTheOrder(): void

@@ -87,19 +87,19 @@
       v = normaliseName(v);
       if (!v) return "Please enter your full name.";
       if (v.length > 80) return "Please keep your name under 80 characters.";
-      if (!NAME_RE.test(v)) return "Please use letters, with a single space, hyphen, apostrophe or full stop between parts of your name.";
+      if (!NAME_RE.test(v)) return "Please use letters only. You can use a space, hyphen, apostrophe or full stop between names.";
       if ((v.match(LETTER_RE) || []).length < 2) return "Please enter your full name.";
       return "";
     },
     email: function (v) {
       v = clean(v);
       if (!v) return "Please enter your email address.";
-      if (v.length > 254 || !EMAIL_RE.test(v)) return "Please enter a valid email address, e.g. name@example.com.";
+      if (v.length > 254 || !EMAIL_RE.test(v)) return "Please enter a real email address, like name@example.com.";
       return "";
     },
     phone: function (v) {
       if (!clean(v)) return "Please enter your phone number.";
-      if (!normalisePhone(v)) return "Please enter a valid phone number, e.g. 0803 123 4567, or an international number starting with +.";
+      if (!normalisePhone(v)) return "Please enter a real phone number, like 0803 123 4567, or one that starts with +.";
       return "";
     },
     state: function (v) { return STATES.indexOf(v) < 0 ? "Please choose the delivery state." : ""; },
@@ -294,7 +294,7 @@
       '<button type="button" class="tj-co-sum__toggle" aria-expanded="false" aria-controls="tj-co-sumbody" data-sum-toggle><span>Show hampers</span><strong>' + naira(Cart.subtotal()) + '</strong></button>' +
       '<div class="tj-co-sum__body" id="tj-co-sumbody">' + itemsHTML(true) + '</div>' +
       totalsHTML() +
-      '<p class="tj-co-sum__only">The total shown covers the selected hampers only. Delivery charges are not included.</p>' +
+      '<p class="tj-co-sum__only">This total is for the hampers only. Delivery is extra.</p>' +
       deliveryMessageHTML();
   }
 
@@ -303,18 +303,18 @@
     var row = function (label, value) { return '<div><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>'; };
     return '<div class="tj-co-card tj-co-review" data-co-review>' +
       '<h2 id="tj-co-step-title" class="tj-co-card__title" tabindex="-1">Review your order</h2>' +
-      '<p class="tj-co-card__lead">Please check everything below before sending your order. Reference <strong data-co-ref>' + esc(o.reference) + '</strong></p>' +
+      '<p class="tj-co-card__lead">Please check your order before you send it. Reference <strong data-co-ref>' + esc(o.reference) + '</strong></p>' +
       '<section class="tj-rv-block"><div class="tj-rv-block__head"><h3>Customer information</h3><button type="button" class="tj-co-sum__edit" data-edit-details="name">Edit</button></div>' +
         '<dl class="tj-rv-list">' + row("Name", c.full_name) + row("Email", c.email) + row("Phone", c.phone_e164) + '</dl></section>' +
       '<section class="tj-rv-block"><div class="tj-rv-block__head"><h3>Delivery information</h3><button type="button" class="tj-co-sum__edit" data-edit-details="state">Edit</button></div>' +
         '<dl class="tj-rv-list">' + row("Address", d.address) + row("City / LGA", d.city_lga) + row("State", d.state) + (d.instructions ? row("Instructions", d.instructions) : "") + '</dl></section>' +
       '<section class="tj-rv-block"><div class="tj-rv-block__head"><h3>Hampers</h3><a href="' + CONFIG.cartUrl + '" class="tj-co-sum__edit">Edit cart</a></div>' +
-        itemsHTML(false) + totalsHTML() + '<p class="tj-co-sum__only tj-co-sum__only--dark">The total covers the selected hampers only. Delivery charges are not included.</p>' + deliveryMessageHTML() + '</section>' +
+        itemsHTML(false) + totalsHTML() + '<p class="tj-co-sum__only tj-co-sum__only--dark">This total is for the hampers only. Delivery is extra.</p>' + deliveryMessageHTML() + '</section>' +
       (ONLINE ? placeSectionHTML() :
       '<section class="tj-rv-send">' +
-        '<label class="tj-check"><input type="checkbox" data-co-confirm/><span>I confirm that my details and hamper selection are correct.</span></label>' +
+        '<label class="tj-check"><input type="checkbox" data-co-confirm/><span>My details and hampers are correct.</span></label>' +
         '<h3 class="tj-rv-send__title">Send your order</h3>' +
-        '<p class="tj-rv-send__text">Online order submission is not available yet. Send this completed order to our team on WhatsApp or by email. They will confirm availability, the delivery charge and how to pay. No payment is taken on this website.</p>' +
+        '<p class="tj-rv-send__text">You can&#x27;t order on the website yet. Send this order to our team on WhatsApp or by email. They will tell you if it is in stock, the delivery cost and how to pay. You don&#x27;t pay anything on this website.</p>' +
         '<div class="tj-rv-send__row">' +
           (CONFIG.whatsapp ? '<button type="button" class="btn-red tj-btn-block" data-send="wa" disabled>' + ICON.wa + ' Send order on WhatsApp</button>' : "") +
           (CONFIG.email ? '<button type="button" class="btn-green tj-btn-block" data-send="mail" disabled>' + ICON.mail + ' Send order by email</button>' : "") +
@@ -333,22 +333,26 @@
 
   /* Online ordering: "Place order" is the main action. WhatsApp / email stay available as a clearly secondary choice. */
   var PLACE_TEXT = {
-    team: "Your order is saved and goes straight to our team. They will confirm it and send you payment details for your hampers.",
-    pay: "Your order is saved and goes straight to our team. On the next screen you can pay for your hampers securely by card, bank transfer or USSD (via Paystack), or pay later when our team contacts you."
+    team: "We save your order and send it to our team. They will confirm it and tell you how to pay.",
+    pay: "We save your order, then take you to Paystack to pay for your hampers by card, bank transfer or USSD. Or choose to pay later."
   };
+  function placeLabel() {
+    return payOnline === true ? "Pay " + naira(Cart.subtotal()) + " now" : "Place order";
+  }
   function placeSectionHTML() {
     return '<section class="tj-rv-send" data-place-section>' +
-      '<label class="tj-check"><input type="checkbox" data-co-confirm/><span>I confirm that my details and hamper selection are correct.</span></label>' +
+      '<label class="tj-check"><input type="checkbox" data-co-confirm/><span>My details and hampers are correct.</span></label>' +
       '<h3 class="tj-rv-send__title">Place your order</h3>' +
-      '<p class="tj-rv-send__text"><span data-place-pay>' + esc(payOnline === true ? PLACE_TEXT.pay : PLACE_TEXT.team) + '</span> The delivery charge is confirmed and paid separately.</p>' +
+      '<p class="tj-rv-send__text"><span data-place-pay>' + esc(payOnline === true ? PLACE_TEXT.pay : PLACE_TEXT.team) + '</span> Delivery is paid separately.</p>' +
       '<div class="tj-place-error" data-place-error hidden role="alert" tabindex="-1"></div>' +
-      '<div class="tj-rv-send__row tj-rv-send__row--one"><button type="button" class="btn-red tj-btn-block tj-place-btn" data-place-order disabled><span data-place-label>Place order</span></button></div>' +
-      '<p class="tj-rv-send__need" data-send-need>Tick the box above to place your order.</p>' +
-      '<p class="tj-privacy tj-privacy--place">By placing your order you agree that Trillion Joy may use your details to process and deliver it. See our <a href="' + CONFIG.privacyUrl + '">Privacy Notice</a>.</p>' +
+      '<div class="tj-rv-send__row tj-rv-send__row--one"><button type="button" class="btn-red tj-btn-block tj-place-btn" data-place-order="main" disabled><span data-place-label>' + esc(placeLabel()) + '</span></button></div>' +
+      '<p class="tj-place-later"' + (payOnline === true ? "" : " hidden") + ' data-place-later-wrap><button type="button" class="tj-text-btn" data-place-order="later" disabled>Place order, pay later</button></p>' +
+      '<p class="tj-rv-send__need" data-send-need>Tick the box above first.</p>' +
+      '<p class="tj-privacy tj-privacy--place">By ordering, you agree that we may use your details to deliver your order. See our <a href="' + CONFIG.privacyUrl + '">Privacy Notice</a>.</p>' +
       '<div class="tj-fallback" data-fallback>' +
         '<p class="tj-fallback__or"><span>or</span></p>' +
         '<p class="tj-fallback__title">Prefer to chat with us?</p>' +
-        '<p class="tj-fallback__text">Send these order details to our team instead. This opens WhatsApp or your email app with the order filled in; it is not placed on this website until our team replies.</p>' +
+        '<p class="tj-fallback__text">We will open WhatsApp or your email with your order written out. Your order is not saved here until our team replies.</p>' +
         '<div class="tj-rv-send__row">' + fallbackButtonsHTML() + '</div>' +
       '</div>' +
       '<div class="tj-rv-sent" data-sent hidden role="status" tabindex="-1"></div>' +
@@ -367,6 +371,8 @@
       .then(function (d) {
         payOnline = !!(d && d.ok && (STAFF ? d.test : d.live));
         var el = mainEl.querySelector("[data-place-pay]"); if (el) el.textContent = payOnline ? PLACE_TEXT.pay : PLACE_TEXT.team;
+        var lb = mainEl.querySelector("[data-place-label]"); if (lb && !placing) lb.textContent = placeLabel();
+        var lw = mainEl.querySelector("[data-place-later-wrap]"); if (lw) lw.hidden = !payOnline;
       }, function () {});
   }
 
@@ -380,19 +386,19 @@
     }).join("");
     var amount = naira(o.items_subtotal_kobo / 100);
     var payStatus = paid ? '<strong data-paid>Paid.</strong> We have received your payment of ' + amount + ' for the hampers.'
-      : canPay ? '<strong>Not yet paid.</strong> You can pay now below, or our team will contact you with payment details.'
-      : '<strong>Not yet paid.</strong> Our team will contact you with payment details.';
+      : canPay ? '<strong>Not yet paid.</strong> Pay now below, or our team will tell you how to pay.'
+      : '<strong>Not yet paid.</strong> Our team will tell you how to pay.';
     return '<div class="tj-co-card tj-conf" data-confirmation>' + test +
       '<p class="tj-eyebrow tj-eyebrow--dark">Trillion Joy</p>' +
       '<h2 class="tj-co-card__title" id="tj-co-step-title" tabindex="-1">' + (paid ? "Payment received" : "Order received") + '</h2>' +
       '<p class="tj-conf__ref">Reference <strong data-conf-ref>' + esc(o.reference) + '</strong></p>' +
-      (paid ? '<p class="tj-conf__notice tj-conf__notice--paid" data-paid-notice><strong>Thank you. Your hamper payment of ' + amount + ' has been confirmed. The delivery charge is not included and will be confirmed by our team.</strong></p>'
+      (paid ? '<p class="tj-conf__notice tj-conf__notice--paid" data-paid-notice><strong>Thank you! We got your payment of ' + amount + ' for the hampers. Delivery is extra. Our team will tell you the cost.</strong></p>'
         : '<p class="tj-conf__notice" data-not-receipt><strong>This confirms we have received your order. It is not a payment receipt. No payment has been taken.</strong></p>') +
       (canPay ? payBoxHTML(o, amount) : "") +
       '<dl class="tj-conf__status">' +
         '<div><dt>Order</dt><dd>Received</dd></div>' +
         '<div><dt>Hamper payment</dt><dd>' + payStatus + '</dd></div>' +
-        '<div><dt>Delivery charge</dt><dd><strong>To be confirmed.</strong> It is not included in this amount and is paid separately.</dd></div>' +
+        '<div><dt>Delivery charge</dt><dd><strong>To be confirmed.</strong> It is extra and paid separately.</dd></div>' +
       '</dl>' +
       '<ul class="tj-conf__items">' + items + '</ul>' +
       '<p class="tj-conf__sub"><span>' + (paid ? 'Paid for hampers' : 'Hamper subtotal <small>(amount due for hampers)</small>') + '</span><strong data-conf-subtotal>' + amount + '</strong></p>' +
@@ -405,18 +411,18 @@
   function payBoxHTML(o, amount) {
     return '<div class="tj-pay" data-pay-box>' +
       '<button type="button" class="btn-red tj-btn-block" data-pay><span data-pay-label>Pay ' + amount + ' now</span></button>' +
-      '<p class="tj-pay__note">Secure payment by Paystack (card, bank transfer or USSD). You will return here afterwards. This pays for the hampers only; the delivery charge is paid separately.</p>' +
+      '<p class="tj-pay__note">Pay safely with Paystack: card, bank transfer or USSD. You come back here after. This pays for the hampers only. Delivery is paid separately.</p>' +
       '<div class="tj-place-error" data-pay-msg role="alert" tabindex="-1"' + (o.payMsg ? "" : " hidden") + '>' + (o.payMsg ? payMsgHTML(o.payMsg) : "") + '</div>' +
     '</div>';
   }
 
   var PAY_MSG = {
-    unconfirmed: "We have not received confirmation of a payment yet. If you completed the payment, please wait a moment and check again; you will also get an email once it is confirmed.",
-    unavailable: "Online payment isn't available right now. Our team will contact you with payment details.",
-    provider: "We couldn't reach the payment service. Please try again in a moment.",
-    network: "We couldn't reach our payment system. Please check your connection and try again.",
-    attempts: "Too many payment attempts for this order. Please contact our team.",
-    server: "Something went wrong while starting the payment. Please try again, or wait for our team to contact you."
+    unconfirmed: "We have not got your payment yet. If you paid, wait a moment and check again. We will also email you once it comes in.",
+    unavailable: "You can't pay online right now. Our team will tell you how to pay.",
+    provider: "We couldn't reach Paystack. Please try again in a moment.",
+    network: "We couldn't connect. Please check your internet and try again.",
+    attempts: "Too many payment tries for this order. Please contact our team.",
+    server: "Something went wrong. Please try again, or wait for our team to call you."
   };
   function payMsgHTML(code) {
     return '<p class="tj-place-error__title">' + esc(PAY_MSG[code] || PAY_MSG.server) + '</p>' +
@@ -426,7 +432,7 @@
   function emptyHTML() {
     return '<div class="tj-co-card tj-co-empty"><span class="tj-empty__icon">' + ICON.bagLarge + '</span>' +
       '<h2 class="tj-empty__title" id="tj-co-step-title" tabindex="-1">Your cart is empty</h2>' +
-      '<p class="tj-empty__text">Add a hamper to your cart before checking out.</p>' +
+      '<p class="tj-empty__text">Add a hamper to your cart first.</p>' +
       '<a href="' + CONFIG.shopUrl + '" class="btn-red tj-empty__btn">Continue shopping</a></div>';
   }
 
@@ -565,7 +571,7 @@
     var send = e.target.closest("[data-send]");
     if (send && !send.disabled) sendOrder(send.getAttribute("data-send"));
     var place = e.target.closest("[data-place-order]");
-    if (place && !place.disabled) placeOrder();
+    if (place && !place.disabled) placeOrder(place.getAttribute("data-place-order") === "main" && payOnline === true);
     if (e.target.closest("[data-reload]")) { window.location.reload(); return; }
     var pay = e.target.closest("[data-pay]");
     if (pay && !pay.disabled) { startPayment(); return; }
@@ -576,7 +582,7 @@
       state = { v: 1, values: {}, step: "details", reference: null };
       mainEl.innerHTML = '<div class="tj-co-card tj-co-thanks"><span class="tj-empty__icon">' + ICON.check.replace('width="16" height="16"', 'width="40" height="40"') + '</span>' +
         '<h2 class="tj-empty__title" id="tj-co-step-title" tabindex="-1">Thank you for choosing Trillion Joy!</h2>' +
-        '<p class="tj-empty__text">Once our team receives your message, they will contact you to confirm your order, the delivery charge and payment.</p>' +
+        '<p class="tj-empty__text">When our team gets your message, they will contact you about your order, delivery and payment.</p>' +
         '<a href="/" class="btn-red tj-empty__btn">Back to the website</a></div>';
       stepsEl.innerHTML = ""; sumEl.hidden = true; grid.classList.add("is-empty");
       var h = document.getElementById("tj-co-step-title"); if (h) h.focus();
@@ -616,19 +622,19 @@
 
   /* ---------- online order ---------- */
   var placing = false, ERR = {
-    network: "We couldn't reach our ordering system. Please check your connection and try again.",
-    unavailable: "Online ordering isn't available right now.",
-    rate: "We've received several orders from your connection in a short time. Please wait a few minutes and try again.",
-    server: "Something went wrong while placing your order.",
-    prices: "Our prices have changed since this page was loaded. Please reload the page to see the current prices before placing your order.",
+    network: "We couldn't connect to our order system. Please check your internet and try again.",
+    unavailable: "You can't order online right now.",
+    rate: "We got many orders from your connection in a short time. Please wait a few minutes and try again.",
+    server: "Something went wrong while saving your order.",
+    prices: "Our prices have changed. Please reload the page to see the new prices before you order.",
     items: "Something in your cart has changed. Please check your cart and try again."
   };
 
   function setPlacing(on) {
     placing = on;
-    var btn = mainEl.querySelector("[data-place-order]"), label = mainEl.querySelector("[data-place-label]"), box = mainEl.querySelector("[data-co-confirm]");
-    if (btn) { btn.disabled = on || !(box && box.checked); btn.setAttribute("aria-busy", String(on)); }
-    if (label) label.textContent = on ? "Placing your order\u2026" : "Place order";
+    var label = mainEl.querySelector("[data-place-label]"), box = mainEl.querySelector("[data-co-confirm]");
+    $$("[data-place-order]").forEach(function (btn) { btn.disabled = on || !(box && box.checked); btn.setAttribute("aria-busy", String(on)); });
+    if (label) label.textContent = on ? "Saving your order\u2026" : placeLabel();
   }
 
   function showPlaceError(message, opts) {
@@ -637,7 +643,7 @@
     var confirmed = (mainEl.querySelector("[data-co-confirm]") || {}).checked;
     box.hidden = false;
     box.innerHTML = '<p class="tj-place-error__title">' + esc(message) + '</p>' +
-      (opts.maybeReceived ? '<p>If you have already received an order confirmation email for this order, it has been received and you do not need to send it again.</p>' : "") +
+      (opts.maybeReceived ? '<p>If you already got an email confirming this order, we have it. You don&#x27;t need to send it again.</p>' : "") +
       (opts.reload ? '<button type="button" class="btn-red tj-btn-block" data-reload>Reload the page</button>' :
         (opts.retry ? '<button type="button" class="btn-red tj-btn-block" data-place-order' + (confirmed ? "" : " disabled") + '><span>Try again</span></button>' : "")) +
       (opts.fallback ? '<p class="tj-place-error__alt">Or send your order to our team instead:</p><div class="tj-rv-send__row">' + fallbackButtonsHTML().replace(/ disabled>/g, confirmed ? ">" : " disabled>") + '</div>' : "");
@@ -645,7 +651,7 @@
     box.focus();
   }
 
-  function placeOrder() {
+  function placeOrder(thenPay) {
     if (placing) return;
     if (!Cart.count()) { render(true); return; }
     if (Object.keys(validateAll(values())).length) { goto("details"); return; }
@@ -675,6 +681,8 @@
           saveState();
           Cart.clear(); // fires onChange; the confirmation stays because the cart is now empty
           render(true);
+          // "Pay now": the order is saved first (the server sets the amount), then straight on to Paystack.
+          if (thenPay && state.placed.payment_available) startPayment();
           return;
         }
         if (r.status === 422 && d.errors) {

@@ -185,3 +185,7 @@
 .tj-pay .tj-place-error{margin-top:.8rem}
 .tj-pay .btn-gold{margin-top:.6rem}
 @media(max-width:400px){.tj-conf__status div{grid-template-columns:1fr;gap:.1rem}}
+.tj-place-later{margin-top:.6rem;text-align:center}
+.tj-place-later[hidden]{display:none}
+.tj-place-later .tj-text-btn{font-size:12px}
+.tj-place-later .tj-text-btn[disabled]{opacity:.45;cursor:not-allowed}
