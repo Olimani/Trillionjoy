@@ -66,7 +66,7 @@ An invalid address also stops the deploy with a message.
 
 # Online orders (Phase 3): Go54 set-up (DirectAdmin)
 
-Online ordering is **not open to customers**: the code ships with `ordersApi` `"staff"` (staff testing only). It has three switches. Each defaults to off, and all three must be on before a
+Online ordering is **open to customers** (live since 13 Dec 2026). It has three switches. Each defaults to off, and all three must be on before a
 customer can place an order online. With any switch off, or anything missing or broken, the checkout keeps working
 exactly as before: customers send their order by WhatsApp or email.
 
