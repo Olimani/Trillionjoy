@@ -10,6 +10,11 @@ on:
   push:
     branches: [lux]
   workflow_dispatch:
+    inputs:
+      full_upload:
+        description: 'Re-upload every file (use if the subdomain shows a hosting placeholder page)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,3 +71,5 @@ jobs:
           local-dir: ./dist/
           server-dir: ${{ secrets.FTP_LUX_DIR || 'public_html/lux/' }}
           state-name: .ftp-deploy-sync-state-lux.json
+          # Only touches the lux folder. Clears it and uploads everything when run by hand with full_upload.
+          dangerous-clean-slate: ${{ github.event_name == 'workflow_dispatch' && inputs.full_upload }}
