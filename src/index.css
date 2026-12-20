@@ -1,0 +1,137 @@
+@import 'tailwindcss';
+@import '@fontsource/cormorant-garamond/400.css';
+@import '@fontsource/cormorant-garamond/500.css';
+@import '@fontsource/cormorant-garamond/600.css';
+@import '@fontsource/cormorant-garamond/400-italic.css';
+@import '@fontsource-variable/manrope';
+
+@theme {
+  --color-forest: #183b2b;
+  --color-forest-deep: #10291e;
+  --color-army: #34452e;
+  --color-cream: #f6f2e9;
+  --color-cream-deep: #ece5d6;
+  --color-ivory: #fbf9f4;
+  --color-claret: #8f1d2c;
+  --color-royal: #173b70;
+  --color-gold: #c7a34b;
+  --color-gold-soft: #dcc48a;
+  --color-ink: #171717;
+  --color-stone: #6b675f;
+  --color-line: #d9d1bf;
+
+  --font-serif: 'Cormorant Garamond', 'Times New Roman', serif;
+  --font-sans: 'Manrope Variable', 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --ease-lux: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 84px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-cream text-ink font-sans antialiased;
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-x: clip;
+  }
+  ::selection {
+    background: var(--color-forest);
+    color: var(--color-cream);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 3px;
+  }
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+  button {
+    cursor: pointer;
+  }
+}
+
+@utility container-lux {
+  @apply mx-auto w-full max-w-[1320px] px-5 sm:px-8 lg:px-12;
+}
+
+@utility eyebrow {
+  @apply text-[11px] font-semibold uppercase tracking-[0.28em];
+}
+
+@utility display {
+  @apply font-serif font-medium leading-[1.04] tracking-[-0.01em];
+}
+
+@utility btn {
+  @apply inline-flex min-h-12 items-center justify-center gap-2.5 px-7 text-[12px] font-semibold uppercase tracking-[0.2em] transition-all duration-300 ease-lux;
+}
+
+@utility btn-primary {
+  @apply btn bg-forest text-cream hover:bg-forest-deep;
+}
+
+@utility btn-gold {
+  @apply btn bg-gold text-forest-deep hover:bg-gold-soft;
+}
+
+@utility btn-outline {
+  @apply btn border border-current hover:bg-current/10;
+}
+
+@utility btn-ghost-light {
+  @apply btn border border-cream/50 text-cream hover:border-cream hover:bg-cream/10;
+}
+
+@utility link-underline {
+  @apply relative inline-flex items-center gap-2 pb-1;
+  background: linear-gradient(currentColor, currentColor) left bottom / 100% 1px no-repeat;
+  transition: background-size 0.4s var(--ease-lux);
+}
+
+@utility field {
+  @apply w-full border border-line bg-ivory px-4 py-3 text-[16px] text-ink placeholder:text-stone/60 transition-colors focus:border-forest focus:outline-none;
+}
+
+@utility label {
+  @apply mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-stone;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+}
+
+@utility silk {
+  background-color: var(--color-cream);
+  background-image:
+    radial-gradient(ellipse at 20% 10%, rgb(255 255 255 / 0.7), transparent 55%),
+    radial-gradient(ellipse at 85% 90%, rgb(236 229 214 / 0.9), transparent 60%);
+}
+
+.link-underline:hover {
+  background-size: 30% 1px;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
