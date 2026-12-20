@@ -1,18 +1,24 @@
 name: Deploy lux.trillionjoy.ng
 
-# Builds this branch (lux) and uploads it to the lux subdomain folder on the Go54 hosting.
-# Runs only for pushes to the lux branch. The main site (main branch, public_html/) is untouched.
+# Builds this branch (lux) and uploads it to lux.trillionjoy.ng on the Go54 hosting.
+# Runs only for pushes to the lux branch. The main site (main branch) is untouched.
 #
-# Uses the same FTP secrets as the main site (FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, FTP_PROTOCOL).
-# Optional secret FTP_LUX_DIR: the subdomain's folder, default public_html/lux/ (DirectAdmin's default
-# for a subdomain called "lux"). Must end in /.
+# lux.trillionjoy.ng is its own domain in DirectAdmin (document root /domains/lux.trillionjoy.ng/public_html),
+# which the main site's FTP account cannot reach. It therefore uses its own FTP account:
+#   FTP_LUX_USERNAME / FTP_LUX_PASSWORD  - an FTP account whose folder is /domains/lux.trillionjoy.ng/public_html
+#   FTP_LUX_DIR (optional)               - folder to upload to, relative to that account. Default ./  Must end in /
+# FTP_SERVER and FTP_PROTOCOL are shared with the main site.
 on:
   push:
     branches: [lux]
   workflow_dispatch:
     inputs:
       full_upload:
-        description: 'Re-upload every file (use if the subdomain shows a hosting placeholder page)'
+        description: 'Re-upload every file (use if the site shows a hosting placeholder page)'
+        type: boolean
+        default: false
+      remove_old_folder:
+        description: 'Remove the first test upload from trillionjoy.ng/lux/ (main site folder) - one-time clean-up'
         type: boolean
         default: false
 
@@ -52,24 +58,43 @@ jobs:
         id: check
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_LUX_USERNAME: ${{ secrets.FTP_LUX_USERNAME }}
         run: |
-          if [ -z "$FTP_SERVER" ]; then
-            echo "FTP secrets not set - build checked, nothing uploaded."
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_LUX_USERNAME" ]; then
+            echo "::warning::FTP_LUX_USERNAME / FTP_LUX_PASSWORD not set yet - build checked, nothing uploaded. See README (lux branch)."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Upload to lux subdomain via FTP
+      - name: Upload to lux.trillionjoy.ng via FTP
         if: steps.check.outputs.ready == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_LUX_USERNAME }}
+          password: ${{ secrets.FTP_LUX_PASSWORD }}
+          protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./dist/
+          server-dir: ${{ secrets.FTP_LUX_DIR || './' }}
+          state-name: .ftp-deploy-sync-state-lux.json
+          # Only touches the lux site's own folder. Clears it and uploads everything when run by hand with full_upload.
+          dangerous-clean-slate: ${{ github.event_name == 'workflow_dispatch' && inputs.full_upload }}
+
+      # One-time clean-up of the first upload, which went to public_html/lux/ inside the MAIN site's folder.
+      # Clears only that lux/ sub-folder (by syncing an empty folder to it); nothing else on the main site.
+      - name: Remove old test upload from trillionjoy.ng/lux/
+        if: github.event_name == 'workflow_dispatch' && inputs.remove_old_folder
+        run: mkdir -p empty && touch empty/.keep
+      - name: Clear trillionjoy.ng/lux/
+        if: github.event_name == 'workflow_dispatch' && inputs.remove_old_folder
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
-          local-dir: ./dist/
-          server-dir: ${{ secrets.FTP_LUX_DIR || 'public_html/lux/' }}
+          local-dir: ./empty/
+          server-dir: public_html/lux/
           state-name: .ftp-deploy-sync-state-lux.json
-          # Only touches the lux folder. Clears it and uploads everything when run by hand with full_upload.
-          dangerous-clean-slate: ${{ github.event_name == 'workflow_dispatch' && inputs.full_upload }}
+          dangerous-clean-slate: true

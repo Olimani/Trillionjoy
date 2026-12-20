@@ -68,6 +68,13 @@ Ordering is an enquiry flow, with no payments taken on the site. The customer fi
 ## Live at lux.trillionjoy.ng (Go54 hosting)
 
 This branch (`lux`) deploys itself. Every push to `lux` runs `.github/workflows/deploy-lux.yml`, which builds the
-site and uploads `dist/` over FTP to the subdomain folder (default `public_html/lux/`). It uses the same FTP secrets
-as the main site. To use a different folder, add a repository secret `FTP_LUX_DIR` (ending in `/`).
+site and uploads `dist/` over FTP to lux.trillionjoy.ng (document root `/domains/lux.trillionjoy.ng/public_html`).
+
+One-time setup:
+1. DirectAdmin > lux.trillionjoy.ng > FTP Management > Create FTP account, with a custom path of
+   `/domains/lux.trillionjoy.ng/public_html`.
+2. GitHub > repo > Settings > Secrets and variables > Actions: add `FTP_LUX_USERNAME` (the full FTP username,
+   e.g. `deploy@lux.trillionjoy.ng`) and `FTP_LUX_PASSWORD`. `FTP_SERVER` / `FTP_PROTOCOL` are shared with the main site.
+3. Actions > Deploy lux.trillionjoy.ng > Run workflow (branch `lux`).
+
 `public/.htaccess` makes the collection page links work on Apache/LiteSpeed.
