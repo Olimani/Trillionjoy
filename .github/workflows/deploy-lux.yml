@@ -1,0 +1,68 @@
+name: Deploy lux.trillionjoy.ng
+
+# Builds this branch (lux) and uploads it to the lux subdomain folder on the Go54 hosting.
+# Runs only for pushes to the lux branch. The main site (main branch, public_html/) is untouched.
+#
+# Uses the same FTP secrets as the main site (FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, FTP_PROTOCOL).
+# Optional secret FTP_LUX_DIR: the subdomain's folder, default public_html/lux/ (DirectAdmin's default
+# for a subdomain called "lux"). Must end in /.
+on:
+  push:
+    branches: [lux]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-lux
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Check the build
+        run: |
+          test -f dist/index.html
+          test -f dist/.htaccess
+          grep -q "lux.trillionjoy.ng" dist/index.html
+          echo "Build OK: $(find dist -type f | wc -l) files"
+
+      - name: Check FTP secrets
+        id: check
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+        run: |
+          if [ -z "$FTP_SERVER" ]; then
+            echo "FTP secrets not set - build checked, nothing uploaded."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload to lux subdomain via FTP
+        if: steps.check.outputs.ready == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./dist/
+          server-dir: ${{ secrets.FTP_LUX_DIR || 'public_html/lux/' }}
+          state-name: .ftp-deploy-sync-state-lux.json

@@ -1,0 +1,21 @@
+AddDefaultCharset UTF-8
+Options -Indexes
+DirectoryIndex index.html
+
+# Single-page app: /collections/silver etc. are served by index.html
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
+</IfModule>
+
+# Long cache for fingerprinted build files, none for the page itself
+<IfModule mod_headers.c>
+<FilesMatch "\.(js|css|webp|woff2?)$">
+Header set Cache-Control "public, max-age=31536000, immutable"
+</FilesMatch>
+<FilesMatch "\.html$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+</IfModule>

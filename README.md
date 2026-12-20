@@ -64,3 +64,10 @@ src/
 ```
 
 Ordering is an enquiry flow, with no payments taken on the site. The customer fills in the form, reviews a summary, and WhatsApp opens with a prefilled message to 2348140880218. The site never says an order is confirmed.
+
+## Live at lux.trillionjoy.ng (Go54 hosting)
+
+This branch (`lux`) deploys itself. Every push to `lux` runs `.github/workflows/deploy-lux.yml`, which builds the
+site and uploads `dist/` over FTP to the subdomain folder (default `public_html/lux/`). It uses the same FTP secrets
+as the main site. To use a different folder, add a repository secret `FTP_LUX_DIR` (ending in `/`).
+`public/.htaccess` makes the collection page links work on Apache/LiteSpeed.
